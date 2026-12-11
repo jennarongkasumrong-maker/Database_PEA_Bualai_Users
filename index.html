@@ -1,0 +1,2645 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แดชบอร์ดติดตามงาน กฟส.บัวลาย (PEA) - Mini-Browser Widget</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SortableJS สำหรับลากวางวิดเจ็ต กล่องทางลัด และแผงหลัก -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+        }
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.78);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+        }
+        .widget-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            background: rgba(18, 25, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .widget-card:hover {
+            box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.65);
+        }
+        .widget-card.span-two-cols {
+            grid-column: span 2 / span 2;
+        }
+        @media (max-width: 767px) {
+            .widget-card.span-two-cols {
+                grid-column: span 1 / span 1;
+            }
+        }
+        .sortable-ghost {
+            opacity: 0.45;
+            background: rgba(88, 28, 135, 0.35) !important;
+            border: 2px dashed #a855f7 !important;
+            border-radius: 0.75rem;
+        }
+        .sortable-chosen {
+            box-shadow: 0 16px 32px rgba(124, 58, 237, 0.35);
+        }
+
+        /* สถานะรายการทางลัด/เมนูที่เปิดเป็น Mini-Browser อยู่แล้ว */
+        .quick-link-item.is-opened-minibrowser {
+            opacity: 0.65;
+            border-color: rgba(56, 189, 248, 0.45);
+            background: rgba(14, 116, 144, 0.14);
+        }
+        body.hide-opened-minibrowser-links .quick-link-item.is-opened-minibrowser {
+            display: none;
+        }
+
+        /* สถานะเมื่อล็อกการลาก */
+        body.drag-locked .panel-drag-handle,
+        body.drag-locked .widget-card,
+        body.drag-locked .quick-link-item {
+            cursor: default !important;
+        }
+        body.drag-locked .panel-resize-handle,
+        body.drag-locked .ai-chat-resize-handle,
+        body.drag-locked .minibrowser-resize-handle {
+            pointer-events: none;
+            opacity: 0.25;
+        }
+
+        /* ปุ่มลากย่อ/ขยายขอบแผงโดยตรง */
+        .side-panel {
+            position: relative;
+        }
+        .panel-resize-handle {
+            position: absolute;
+            top: 10px;
+            right: -5px;
+            bottom: 10px;
+            width: 10px;
+            cursor: ew-resize;
+            touch-action: none;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            transition: background-color 0.15s ease;
+        }
+        .panel-resize-handle::after {
+            content: "";
+            width: 3px;
+            height: 36px;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.35);
+            transition: background-color 0.15s ease, height 0.15s ease;
+        }
+        .panel-resize-handle:hover::after,
+        .panel-resize-handle.is-resizing::after {
+            background: #38bdf8;
+            height: 54px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+        }
+        .panel-full-expanded .panel-resize-handle {
+            display: none;
+        }
+
+        /* ปุ่มลากย่อ/ขยายความสูงกล่องแชท AI */
+        .ai-chat-resize-handle {
+            height: 10px;
+            cursor: ns-resize;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 2px;
+            border-radius: 6px;
+        }
+        .ai-chat-resize-handle::after {
+            content: "";
+            width: 38px;
+            height: 3px;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.35);
+            transition: background-color 0.15s ease, width 0.15s ease;
+        }
+        .ai-chat-resize-handle:hover::after,
+        .ai-chat-resize-handle.is-resizing::after {
+            background: #38bdf8;
+            width: 58px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+        }
+
+        /* ปุ่มลากปรับความสูง iframe ของ Mini-Browser โดยตรง */
+        .minibrowser-resize-handle {
+            height: 12px;
+            cursor: ns-resize;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 4px;
+            border-radius: 6px;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px dashed rgba(148, 163, 184, 0.2);
+        }
+        .minibrowser-resize-handle::after {
+            content: "";
+            width: 44px;
+            height: 3px;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.45);
+            transition: background-color 0.15s ease, width 0.15s ease;
+        }
+        .minibrowser-resize-handle:hover::after,
+        .minibrowser-resize-handle.is-resizing::after {
+            background: #818cf8;
+            width: 68px;
+            box-shadow: 0 0 8px rgba(129, 140, 248, 0.75);
+        }
+
+        /* ขอบเรืองแสงตามสถานะ */
+        .status-normal {
+            border-top: 3px solid #38bdf8;
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+        }
+        .status-progress {
+            border-top: 3px solid #fbbf24;
+            box-shadow: 0 0 18px rgba(251, 191, 36, 0.16);
+        }
+        .status-success {
+            border-top: 3px solid #34d399;
+            box-shadow: 0 0 18px rgba(52, 211, 153, 0.16);
+        }
+
+        @keyframes softPulse {
+            0% { box-shadow: 0 0 6px rgba(239, 68, 68, 0.35); border-top-color: #ef4444; }
+            50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.75); border-top-color: #f87171; }
+            100% { box-shadow: 0 0 6px rgba(239, 68, 68, 0.35); border-top-color: #ef4444; }
+        }
+        .status-alert {
+            border-top: 3px solid #ef4444;
+            animation: softPulse 2.2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-purple-600 selection:text-white">
+
+    <!-- ================= 1. หน้าหลักล็อกอิน (Login Portal) ================= -->
+    <div id="login-section" class="fixed inset-0 bg-[#070b14] z-50 flex items-center justify-center px-4 py-6 overflow-y-auto">
+        <div class="glass-panel rounded-2xl shadow-2xl max-w-md w-full p-7 sm:p-8 text-center my-auto">
+            <!-- โลโก้ 3D วงกลม -->
+            <div class="flex justify-center mb-4">
+                <div class="w-28 h-28 rounded-full p-1 bg-gradient-to-br from-amber-300 via-purple-500 to-amber-500 shadow-lg shadow-purple-950/70 overflow-hidden">
+                    <img src="./image_d86108.jpg"
+                         alt="โลโก้ 3D กฟส.บัวลาย"
+                         class="pea-3d-logo w-full h-full object-cover rounded-full"
+                         onerror="handleLogoFallback(this)">
+                </div>
+            </div>
+
+            <h2 class="text-xl sm:text-2xl font-bold text-white mb-1">กฟส.บัวลาย</h2>
+            <p class="text-xs text-slate-400 mb-6">ระบบแดชบอร์ดติดตามงานและการจัดการภายใน</p>
+
+            <div class="flex bg-slate-900/90 border border-slate-800 p-1 rounded-xl mb-6">
+                <button type="button" id="tabEmpBtn" onclick="switchLoginTab('employee')" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-purple-600 text-white shadow transition">
+                    <i class="fa-solid fa-user-tie mr-1"></i> พนักงาน / ผู้บริหาร
+                </button>
+                <button type="button" id="tabAdminBtn" onclick="switchLoginTab('admin')" class="flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-shield-halved mr-1"></i> ผู้ดูแลระบบ (Admin)
+                </button>
+            </div>
+
+            <!-- ฟอร์มพนักงาน -->
+            <form id="employee-login-form" onsubmit="handleEmployeeLogin(event)" class="space-y-4 text-left">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">รหัสพนักงาน (Employee ID)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500"><i class="fa-solid fa-id-card text-xs"></i></span>
+                        <input type="text" id="loginEmpId" required class="w-full pl-10 pr-4 py-2.5 bg-slate-900/90 border border-slate-700/80 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm" placeholder="กรอกรหัสพนักงาน">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500"><i class="fa-solid fa-lock text-xs"></i></span>
+                        <input type="password" id="loginPass" required class="w-full pl-10 pr-4 py-2.5 bg-slate-900/90 border border-slate-700/80 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm" placeholder="••••••••">
+                    </div>
+                </div>
+                <button type="submit" id="empLoginBtn" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-semibold py-2.5 rounded-lg transition duration-200 shadow-lg shadow-purple-950/50 text-sm">
+                    เข้าสู่ระบบพนักงาน
+                </button>
+                <div class="flex justify-between items-center pt-2 text-xs">
+                    <button type="button" onclick="openRegisterModal()" class="text-purple-400 hover:underline font-medium">ยังไม่มีบัญชี? ลงทะเบียนขอสิทธิ์</button>
+                    <button type="button" onclick="forgotPassword()" class="text-slate-400 hover:underline">ลืมรหัสผ่าน?</button>
+                </div>
+            </form>
+
+            <!-- ฟอร์มแอดมิน -->
+            <form id="admin-login-form" onsubmit="handleAdminLogin(event)" class="space-y-4 text-left hidden">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">รหัสผ่านผู้ดูแลระบบ (Admin Password)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500"><i class="fa-solid fa-key text-xs"></i></span>
+                        <input type="password" id="adminPass" required class="w-full pl-10 pr-4 py-2.5 bg-slate-900/90 border border-slate-700/80 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm" placeholder="กรอกรหัสผ่านแอดมิน">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 rounded-lg transition duration-200 shadow-md text-sm">
+                    เข้าสู่ระบบแอดมิน (อนุมัติสิทธิ์)
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 2. หน้าลงทะเบียนพนักงาน (Register Modal) ================= -->
+    <div id="registerModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 text-left max-h-[90vh] overflow-y-auto text-white">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-800 pb-3">
+                <h3 class="text-base font-bold"><i class="fa-solid fa-user-plus text-purple-400 mr-2"></i> ลงทะเบียนขอสิทธิ์ใช้งานระบบ กฟส.บัวลาย</h3>
+                <button type="button" onclick="closeRegisterModal()" class="text-slate-400 hover:text-red-400"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="register-form" onsubmit="handleRegister(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">รหัสพนักงาน</label>
+                    <input type="text" id="regEmpId" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น 123456">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">ชื่อ - นามสกุล</label>
+                    <input type="text" id="regName" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น นายสมชาย ใจดี">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">อีเมล PEA</label>
+                    <input type="email" id="regEmail" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="somchai.jai@pea.co.th">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">เบอร์โทรศัพท์ภายใน</label>
+                    <input type="text" id="regPhone" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น 1234">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">เลือกแผนก / ฝ่าย</label>
+                    <select id="regDept" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm">
+                        <option value="">-- กรุณาเลือกระดับ --</option>
+                        <option value="ผู้บริหาร">ผู้บริหาร</option>
+                        <option value="พนักงานทั่วไป">พนักงานทั่วไป</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">รหัสผ่าน (Password)</label>
+                    <input type="password" id="regPass" required class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="กำหนด Password">
+                </div>
+                <div class="mt-5 flex justify-end space-x-3">
+                    <button type="button" onclick="closeRegisterModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm">ยกเลิก</button>
+                    <button type="submit" id="submitBtn" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm">ส่งคำขอลงทะเบียน</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 3. แดชบอร์ดหลักพนักงาน ================= -->
+    <div id="dashboard-section" class="hidden flex-col min-h-screen">
+        <header class="bg-slate-900/95 border-b border-slate-800 text-white shadow-md sticky top-0 z-30 backdrop-blur-md">
+            <div class="container mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex items-center space-x-3">
+                    <div class="w-11 h-11 rounded-full p-0.5 bg-gradient-to-br from-amber-300 via-purple-500 to-amber-500 shadow overflow-hidden flex-shrink-0">
+                        <img src="./image_d86108.jpg"
+                             alt="โลโก้ 3D กฟส.บัวลาย"
+                             class="pea-3d-logo w-full h-full object-cover rounded-full"
+                             onerror="handleLogoFallback(this)">
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-xl font-semibold leading-tight">แดชบอร์ดติดตามงาน กฟส.บัวลาย</h1>
+                        <p class="text-[11px] text-slate-400">การไฟฟ้าส่วนภูมิภาค (PEA) • ไฟฟ้าอัจฉริยะ เพื่อคุณภาพชีวิตที่ดี อย่างยั่งยืน</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" id="lockDragBtn" onclick="toggleDragLock()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition" title="ล็อกหรือปลดล็อกการลากย้ายและย่อขยายทั้งหมด">
+                        <i class="fa-solid fa-lock-open mr-1 text-emerald-400"></i> ปลดล็อกลาก
+                    </button>
+                    <button type="button" onclick="openCustomLinkModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-globe mr-1"></i> เพิ่ม Mini-Browser
+                    </button>
+                    <button type="button" onclick="openAddWidgetModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-plus mr-1"></i> เพิ่มวิดเจ็ตงาน
+                    </button>
+                    <button type="button" id="saveLayoutBtn" onclick="saveLayout()" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> บันทึก
+                    </button>
+                    <button type="button" onclick="handleLogout()" class="bg-red-600 hover:bg-red-500 text-white font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i> ออกจากระบบ
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- แถบแจ้งเตือนด่วน -->
+        <div class="bg-red-950/80 border-b border-red-900/70 text-red-200 py-2 px-4 shadow-inner">
+            <div class="container mx-auto flex flex-col sm:flex-row sm:items-center justify-between text-xs sm:text-sm gap-1">
+                <div class="flex items-center space-x-2">
+                    <span class="bg-red-600 text-white font-bold px-2 py-0.5 rounded text-xs animate-pulse flex-shrink-0">แจ้งเตือนด่วน</span>
+                    <span>• มีเคสไฟดับฉุกเฉินในเขตพื้นที่ กฟส.บัวลาย 2 จุด • งานรออนุมัติงบประมาณ U-Cube 3 รายการ</span>
+                </div>
+                <span class="text-xs opacity-75">อัปเดตแบบเรียลไทม์</span>
+            </div>
+        </div>
+
+        <div class="container mx-auto px-4 py-6 flex-grow">
+            <!-- แถบกู้คืนแผงที่ซ่อนไว้ -->
+            <div id="hidden-panels-bar" class="hidden mb-4 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-slate-400 mr-1"><i class="fa-solid fa-eye-slash text-amber-400 mr-1"></i> แผงที่ซ่อนอยู่:</span>
+                <button type="button" id="restore-quick-links-btn" onclick="togglePanelVisibility('panel-quick-links')" class="hidden px-2.5 py-1 rounded-lg bg-purple-950/80 text-purple-300 border border-purple-700/50 hover:bg-purple-900 transition">
+                    <i class="fa-solid fa-eye mr-1"></i> แสดงทางลัดระบบงาน
+                </button>
+                <button type="button" id="restore-menu-items-btn" onclick="togglePanelVisibility('panel-menu-items')" class="hidden px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 hover:bg-emerald-900 transition">
+                    <i class="fa-solid fa-eye mr-1"></i> แสดงช่องเมนู
+                </button>
+                <button type="button" id="restore-ai-assistant-btn" onclick="togglePanelVisibility('panel-ai-assistant')" class="hidden px-2.5 py-1 rounded-lg bg-sky-950/80 text-sky-300 border border-sky-700/50 hover:bg-sky-900 transition">
+                    <i class="fa-solid fa-eye mr-1"></i> แสดงผู้ช่วยส่วนตัว AI
+                </button>
+            </div>
+
+            <!-- คอนเทนเนอร์หลักสำหรับลากสลับตำแหน่งกล่องกรอบนอกได้อิสระ -->
+            <div id="dashboard-panels-wrapper" class="flex flex-col xl:flex-row gap-6 items-start">
+                <!-- แผงที่ 1: กล่องทางลัดระบบงาน -->
+                <aside id="panel-quick-links" data-panel-id="panel-quick-links" class="side-panel dashboard-panel w-full glass-panel rounded-xl shadow p-4 flex-shrink-0 border-t-2 border-purple-500/60" style="--side-panel-w: 256px;">
+                    <div class="border-b border-slate-800 pb-2.5 mb-3 flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-1.5 min-w-0">
+                            <span class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-purple-400 pt-0.5" title="ลากย้ายกล่องทางลัดระบบงาน">
+                                <i class="fa-solid fa-grip-dots-vertical text-xs"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="font-bold text-purple-400 text-sm truncate"><i class="fa-solid fa-bookmark mr-1 text-purple-500"></i> ทางลัดระบบงาน</h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">ลากขอบขวาเพื่อย่อ/ขยาย</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" onclick="openAddQuickLinkModal()" class="bg-purple-600/90 hover:bg-purple-500 text-white text-[11px] font-semibold px-2 py-1 rounded-lg shadow transition" title="เพิ่มทางลัดระบบงาน">
+                                <i class="fa-solid fa-plus mr-0.5"></i> เพิ่ม
+                            </button>
+                            <button type="button" id="expand-btn-panel-quick-links" onclick="toggleExpandPanel('panel-quick-links')" class="text-slate-400 hover:text-sky-300 p-1 rounded transition" title="ขยายเต็มพื้นที่ชั่วคราว">
+                                <i class="fa-solid fa-expand text-xs"></i>
+                            </button>
+                            <button type="button" onclick="togglePanelVisibility('panel-quick-links')" class="text-slate-400 hover:text-amber-300 p-1 rounded transition" title="ซ่อนกล่องนี้">
+                                <i class="fa-solid fa-eye-slash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <nav id="quick-links-nav" class="space-y-2 min-h-[110px] rounded-lg transition">
+                        <p class="text-xs text-slate-500 p-2">กำลังโหลดทางลัด...</p>
+                    </nav>
+                    <!-- ปุ่มลากย่อ/ขยายขอบขวาโดยตรง -->
+                    <div class="panel-resize-handle" data-target-panel="panel-quick-links" title="ลากซ้าย-ขวาเพื่อย่อ/ขยายความกว้างแผง"></div>
+                </aside>
+
+                <!-- แผงที่ 2: พื้นที่ตารางกริดวิดเจ็ต -->
+                <div id="panel-grid-main" data-panel-id="panel-grid-main" class="dashboard-panel flex-grow min-w-0 w-full">
+                    <div class="mb-4 flex flex-wrap justify-between items-center gap-2">
+                        <h2 class="text-slate-300 font-medium text-xs sm:text-sm md:text-base flex items-center gap-2">
+                            <span class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-purple-400 px-1.5 py-0.5 rounded bg-slate-900/70 border border-slate-800" title="ลากย้ายโซนตารางกริด">
+                                <i class="fa-solid fa-arrows-up-down-left-right text-xs text-purple-400"></i>
+                            </span>
+                            <span>ลากย้ายกล่องกรอบนอก วิดเจ็ต และลากขอบแผงย่อ/ขยายได้อิสระ</span>
+                        </h2>
+                        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                            <label class="flex items-center gap-1 text-xs text-slate-400">
+                                <span>กริด:</span>
+                                <select id="gridColumnsSelect" onchange="setGridColumns(this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-purple-500" title="จำนวนคอลัมน์ในตารางกริด">
+                                    <option value="1">1 คอลัมน์</option>
+                                    <option value="2" selected>2 คอลัมน์</option>
+                                    <option value="3">3 คอลัมน์</option>
+                                    <option value="4">4 คอลัมน์</option>
+                                </select>
+                            </label>
+                            <label class="flex items-center gap-1 text-xs text-slate-400">
+                                <span>แผงข้าง:</span>
+                                <select id="panelWidthSelect" onchange="setSidePanelWidth(this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-purple-500" title="ความกว้างแผงทางลัดและช่องเมนู">
+                                    <option value="256px" selected>256px</option>
+                                    <option value="288px">288px</option>
+                                    <option value="320px">320px</option>
+                                </select>
+                            </label>
+                            <button type="button" id="expand-btn-panel-grid-main" onclick="toggleExpandPanel('panel-grid-main')" class="text-xs sm:text-sm text-sky-400 hover:underline" title="ขยายโซนตารางกริดเต็มพื้นที่ชั่วคราว">
+                                <i class="fa-solid fa-expand mr-1"></i> ขยายโซน
+                            </button>
+                            <button type="button" onclick="resetLayout()" class="text-xs sm:text-sm text-purple-400 hover:underline"><i class="fa-solid fa-rotate-right mr-1"></i> รีเซ็ตค่าเริ่มต้น</button>
+                        </div>
+                    </div>
+
+                    <div id="grid-container" class="grid grid-cols-1 md:grid-cols-2 gap-6 min-h-[320px] rounded-xl">
+                        <!-- วิดเจ็ต 1: ปกติ -->
+                        <div class="widget-card status-normal rounded-xl p-5 cursor-grab active:cursor-grabbing relative" data-id="ucube">
+                            <div class="absolute top-3.5 right-3.5 flex items-center space-x-2">
+                                <button type="button" onclick="refreshWidget(this)" class="text-slate-400 hover:text-sky-400 text-xs" title="รีเฟรชข้อมูล"><i class="fa-solid fa-rotate"></i></button>
+                                <button type="button" onclick="toggleCollapse(this)" class="text-slate-400 hover:text-purple-400 text-xs" title="พับ/ขยายเนื้อหา"><i class="fa-solid fa-chevron-up"></i></button>
+                                <button type="button" onclick="removeWidget(this)" class="text-slate-400 hover:text-red-400 text-xs" title="ลบวิดเจ็ต"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <h3 class="font-bold text-white text-sm mb-2 pr-20"><i class="fa-solid fa-chart-pie mr-2 text-sky-400"></i> U-Cube</h3>
+                            <div class="widget-content space-y-3">
+                                <p class="text-xs text-slate-400 widget-desc">ภาพรวมความก้าวหน้าโครงการและการเบิกจ่ายงบประมาณประจำปี</p>
+                                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-lg text-center text-sky-300 font-bold text-base widget-data">ความก้าวหน้า: 88.5% (ปกติ)</div>
+                            </div>
+                        </div>
+
+                        <!-- วิดเจ็ต 2: กำลังดำเนินการ -->
+                        <div class="widget-card status-progress rounded-xl p-5 cursor-grab active:cursor-grabbing relative" data-id="scss">
+                            <div class="absolute top-3.5 right-3.5 flex items-center space-x-2">
+                                <button type="button" onclick="refreshWidget(this)" class="text-slate-400 hover:text-sky-400 text-xs" title="รีเฟรชข้อมูล"><i class="fa-solid fa-rotate"></i></button>
+                                <button type="button" onclick="toggleCollapse(this)" class="text-slate-400 hover:text-purple-400 text-xs" title="พับ/ขยายเนื้อหา"><i class="fa-solid fa-chevron-up"></i></button>
+                                <button type="button" onclick="removeWidget(this)" class="text-slate-400 hover:text-red-400 text-xs" title="ลบวิดเจ็ต"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <h3 class="font-bold text-white text-sm mb-2 pr-20"><i class="fa-solid fa-headset mr-2 text-amber-400"></i> SCSS</h3>
+                            <div class="widget-content space-y-3">
+                                <p class="text-xs text-slate-400 widget-desc">คำร้องขอใช้ไฟฟ้าใหม่และงานบริการผู้ใช้ไฟแบบเรียลไทม์</p>
+                                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-lg text-center text-amber-300 font-bold text-base widget-data">กำลังดำเนินการ: 42/44 เคส</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- แผงที่ 3: กล่องช่องเมนู -->
+                <aside id="panel-menu-items" data-panel-id="panel-menu-items" class="side-panel dashboard-panel w-full glass-panel rounded-xl shadow p-4 flex-shrink-0 border-t-2 border-emerald-500/60" style="--side-panel-w: 256px;">
+                    <div class="border-b border-slate-800 pb-2.5 mb-3 flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-1.5 min-w-0">
+                            <span class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-emerald-400 pt-0.5" title="ลากย้ายกล่องช่องเมนู">
+                                <i class="fa-solid fa-grip-dots-vertical text-xs"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="font-bold text-emerald-400 text-sm truncate"><i class="fa-solid fa-grid-2 mr-1 text-emerald-500"></i> ช่องเมนู</h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">ลากขอบขวาเพื่อย่อ/ขยาย</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" onclick="openAddMenuItemModal()" class="bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold px-2 py-1 rounded-lg shadow transition" title="เพิ่มช่องเมนูใหม่">
+                                <i class="fa-solid fa-plus mr-0.5"></i> เพิ่ม
+                            </button>
+                            <button type="button" id="expand-btn-panel-menu-items" onclick="toggleExpandPanel('panel-menu-items')" class="text-slate-400 hover:text-sky-300 p-1 rounded transition" title="ขยายเต็มพื้นที่ชั่วคราว">
+                                <i class="fa-solid fa-expand text-xs"></i>
+                            </button>
+                            <button type="button" onclick="togglePanelVisibility('panel-menu-items')" class="text-slate-400 hover:text-amber-300 p-1 rounded transition" title="ซ่อนกล่องนี้">
+                                <i class="fa-solid fa-eye-slash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <nav id="menu-items-nav" class="space-y-2 min-h-[110px] rounded-lg transition">
+                        <p class="text-xs text-slate-500 p-2">กำลังโหลดช่องเมนู...</p>
+                    </nav>
+                    <!-- ปุ่มลากย่อ/ขยายขอบขวาโดยตรง -->
+                    <div class="panel-resize-handle" data-target-panel="panel-menu-items" title="ลากซ้าย-ขวาเพื่อย่อ/ขยายความกว้างแผง"></div>
+                </aside>
+
+                <!-- แผงที่ 4: แผงผู้ช่วยส่วนตัว AI (ลากขอบแผงย่อ/ขยายได้โดยตรง + รองรับ Gemini API / Webhook / Apps Script) -->
+                <aside id="panel-ai-assistant" data-panel-id="panel-ai-assistant" class="side-panel dashboard-panel w-full glass-panel rounded-xl shadow p-4 flex-shrink-0 border-t-2 border-sky-500/60" style="--side-panel-w: 288px;">
+                    <div class="border-b border-slate-800 pb-2.5 mb-3 flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-1.5 min-w-0">
+                            <span class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-sky-400 pt-0.5" title="ลากย้ายแผงผู้ช่วยส่วนตัว AI">
+                                <i class="fa-solid fa-grip-dots-vertical text-xs"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <h3 class="font-bold text-sky-400 text-sm truncate"><i class="fa-solid fa-robot mr-1 text-sky-400"></i> ผู้ช่วยส่วนตัว AI</h3>
+                                <p id="aiProviderBadge" class="text-[11px] text-slate-400 mt-0.5 truncate">โหมด: Apps Script / Webhook</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" onclick="toggleAiSettings()" class="text-slate-400 hover:text-amber-300 p-1 rounded transition" title="ตั้งค่าการเชื่อมต่อ Gemini API / Webhook">
+                                <i class="fa-solid fa-gear text-xs"></i>
+                            </button>
+                            <button type="button" id="aiCollapseBtn" onclick="toggleAiBodyCollapse()" class="text-slate-400 hover:text-purple-300 p-1 rounded transition" title="ย่อ/กางเนื้อหาแผง AI">
+                                <i class="fa-solid fa-chevron-up text-xs"></i>
+                            </button>
+                            <button type="button" id="expand-btn-panel-ai-assistant" onclick="toggleExpandPanel('panel-ai-assistant')" class="text-slate-400 hover:text-sky-300 p-1 rounded transition" title="ขยายเต็มพื้นที่ชั่วคราว">
+                                <i class="fa-solid fa-expand text-xs"></i>
+                            </button>
+                            <button type="button" onclick="togglePanelVisibility('panel-ai-assistant')" class="text-slate-400 hover:text-amber-300 p-1 rounded transition" title="ซ่อนกล่องนี้">
+                                <i class="fa-solid fa-eye-slash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="ai-assistant-body" class="space-y-2.5">
+                        <!-- แผงตั้งค่าการเชื่อมต่อ Gemini API / Webhook / Apps Script -->
+                        <div id="ai-settings-panel" class="hidden p-2.5 rounded-lg bg-slate-900/95 border border-sky-800/50 space-y-2 text-xs">
+                            <div class="flex items-center justify-between">
+                                <span class="font-semibold text-sky-300">ตั้งค่าการเชื่อมต่อ AI</span>
+                                <button type="button" onclick="clearAiChat()" class="text-slate-400 hover:text-red-300 text-[11px]" title="ล้างประวัติแชท">
+                                    <i class="fa-solid fa-broom mr-0.5"></i> ล้างแชท
+                                </button>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-0.5">ขนาดความกว้างแผง AI (หรือลากขอบขวา)</label>
+                                <select id="aiWidthSelect" onchange="setAiPanelWidth(this.value)" class="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded text-xs">
+                                    <option value="288px" selected>กะทัดรัด (288px)</option>
+                                    <option value="360px">ปานกลาง (360px)</option>
+                                    <option value="440px">กว้าง (440px)</option>
+                                    <option value="100%">เต็มความกว้างแถว (100%)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-0.5">ผู้ให้บริการ / ช่องทางเชื่อมต่อ</label>
+                                <select id="aiProviderSelect" onchange="updateAiProviderUi()" class="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded text-xs">
+                                    <option value="webhook" selected>Webhook / Google Apps Script</option>
+                                    <option value="gemini">Gemini API โดยตรง</option>
+                                </select>
+                            </div>
+                            <div id="ai-webhook-config">
+                                <label class="block text-[11px] text-slate-400 mb-0.5">Webhook / Apps Script URL (ค่าเริ่มต้นใช้ SCRIPT_URL)</label>
+                                <input type="url" id="aiWebhookUrlInput" class="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded text-xs" placeholder="https://script.google.com/macros/s/.../exec">
+                            </div>
+                            <div id="ai-gemini-config" class="hidden space-y-1.5">
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-0.5">Gemini API Key</label>
+                                    <input type="password" id="geminiApiKeyInput" class="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded text-xs" placeholder="AIza...">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-0.5">รุ่นโมเดล Gemini</label>
+                                    <input type="text" id="geminiModelInput" class="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-slate-200 rounded text-xs" value="gemini-2.5-flash" placeholder="เช่น gemini-2.5-flash">
+                                </div>
+                            </div>
+                            <div class="flex justify-end pt-0.5">
+                                <button type="button" onclick="saveAiConfig()" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold transition">
+                                    บันทึกการตั้งค่า AI
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- เลือกโหมดผู้ช่วย -->
+                        <div>
+                            <select id="aiPersonaSelect" class="w-full px-2.5 py-1.5 bg-slate-900/90 border border-slate-700 text-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500">
+                                <option value="general">ผู้ช่วยส่วนตัวทั่วไป (กฟส.บัวลาย)</option>
+                                <option value="summary">ผู้ช่วยสรุปงาน & แจ้งเตือนด่วน</option>
+                                <option value="draft">ผู้ช่วยร่างหนังสือ / รายงาน / ข้อความ</option>
+                            </select>
+                        </div>
+
+                        <!-- ปุ่มคำสั่งด่วน -->
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="sendQuickAiPrompt('สรุปสถานะงาน U-Cube และ SCSS วันนี้')" class="px-2 py-1 rounded-md bg-slate-800/90 hover:bg-sky-950 text-sky-300 border border-slate-700/80 text-[11px] transition">
+                                สรุปงานวันนี้
+                            </button>
+                            <button type="button" onclick="sendQuickAiPrompt('ร่างข้อความแจ้งเตือนไฟดับฉุกเฉินเขต กฟส.บัวลาย')" class="px-2 py-1 rounded-md bg-slate-800/90 hover:bg-sky-950 text-sky-300 border border-slate-700/80 text-[11px] transition">
+                                ร่างแจ้งเตือน
+                            </button>
+                        </div>
+
+                        <!-- กล่องข้อความแชท + ปุ่มลากปรับความสูง -->
+                        <div>
+                            <div id="ai-chat-messages" class="space-y-2 overflow-y-auto p-2.5 rounded-lg bg-slate-950/80 border border-slate-800/90 text-xs" style="height: 240px;">
+                                <div class="p-2 rounded-lg bg-sky-950/50 border border-sky-800/40 text-sky-100 leading-relaxed">
+                                    สวัสดีครับ ผมเป็นผู้ช่วยส่วนตัว AI ของ กฟส.บัวลาย ลากขอบขวาของแผงเพื่อย่อ/ขยายความกว้าง หรือลากแถบด้านล่างกล่องแชทเพื่อปรับความสูงได้เลยครับ
+                                </div>
+                            </div>
+                            <div id="ai-chat-resize-handle" class="ai-chat-resize-handle" title="ลากขึ้น-ลงเพื่อย่อ/ขยายความสูงกล่องแชท"></div>
+                        </div>
+
+                        <!-- ช่องพิมพ์ข้อความ -->
+                        <form id="ai-chat-form" onsubmit="handleAiChatSubmit(event)" class="flex items-center gap-1.5">
+                            <input type="text" id="aiChatInput" class="flex-grow min-w-0 px-2.5 py-2 bg-slate-900 border border-slate-700 text-white rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500" placeholder="พิมพ์คำสั่งให้ผู้ช่วย AI...">
+                            <button type="submit" id="aiSendBtn" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex-shrink-0" title="ส่งข้อความ">
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </form>
+                    </div>
+                    <!-- ปุ่มลากย่อ/ขยายขอบขวาโดยตรง -->
+                    <div class="panel-resize-handle" data-target-panel="panel-ai-assistant" title="ลากซ้าย-ขวาเพื่อย่อ/ขยายความกว้างแผง AI"></div>
+                </aside>
+            </div>
+        </div>
+
+        <!-- ป้ายบอกขนาดขณะลากขอบแผงหรือ iframe -->
+        <div id="resize-dimension-badge" class="hidden fixed bottom-5 right-5 z-50 px-3 py-1.5 rounded-lg bg-slate-900/95 border border-sky-500/60 text-sky-300 text-xs font-semibold shadow-xl pointer-events-none">
+            288px
+        </div>
+
+        <footer class="bg-slate-950 border-t border-slate-800/80 py-4 text-center text-slate-500 text-xs sm:text-sm mt-auto">
+            <p>กฟส.บัวลาย การไฟฟ้าส่วนภูมิภาค (PEA) — ไฟฟ้าอัจฉริยะ เพื่อคุณภาพชีวิตที่ดี อย่างยั่งยืน</p>
+        </footer>
+    </div>
+
+    <!-- ================= 4. หน้าแอดมิน (Admin Panel) ================= -->
+    <div id="admin-dashboard-section" class="hidden flex-col min-h-screen">
+        <header class="bg-slate-900 border-b border-slate-800 text-white shadow-md">
+            <div class="container mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div class="flex items-center space-x-3">
+                    <div class="w-11 h-11 rounded-full p-0.5 bg-gradient-to-br from-amber-300 via-purple-500 to-amber-500 shadow overflow-hidden flex-shrink-0">
+                        <img src="./image_d86108.jpg"
+                             alt="โลโก้ 3D กฟส.บัวลาย"
+                             class="pea-3d-logo w-full h-full object-cover rounded-full"
+                             onerror="handleLogoFallback(this)">
+                    </div>
+                    <h1 class="text-base sm:text-xl font-semibold">ระบบจัดการและอนุมัติสิทธิ์พนักงาน (Admin Panel)</h1>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <span class="text-xs bg-slate-800 text-purple-300 px-3 py-1.5 rounded-full border border-purple-500/30"><i class="fa-solid fa-shield-halved text-yellow-400 mr-1"></i> ผู้ดูแลระบบ</span>
+                    <button type="button" onclick="handleLogout()" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow transition">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i> ออกจากระบบ
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="container mx-auto px-4 py-8 flex-grow">
+            <div class="glass-panel rounded-2xl shadow-lg p-6 text-white">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-slate-800 pb-4 gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold"><i class="fa-solid fa-users-gear text-purple-400 mr-2"></i> รายชื่อพนักงานที่รอการอนุมัติสิทธิ์</h2>
+                        <p class="text-xs text-slate-400 mt-1">ตรวจสอบข้อมูลและกดอนุมัติเพื่อให้พนักงานสามารถเข้าใช้งานแดชบอร์ดได้ทันที</p>
+                    </div>
+                    <button type="button" onclick="loadPendingUsers()" class="bg-slate-800 text-purple-300 hover:bg-slate-700 px-3 py-2 rounded-lg text-xs font-semibold transition border border-slate-700">
+                        <i class="fa-solid fa-rotate-right mr-1"></i> รีเฟรชข้อมูล
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-800/90 text-purple-300 text-xs uppercase tracking-wider">
+                                <th class="p-3 rounded-l-lg">รหัสพนักงาน</th>
+                                <th class="p-3">ชื่อ - นามสกุล</th>
+                                <th class="p-3">อีเมล PEA</th>
+                                <th class="p-3">เบอร์ภายใน</th>
+                                <th class="p-3">แผนก / ฝ่าย</th>
+                                <th class="p-3 text-center rounded-r-lg">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="userTableBody" class="text-sm text-slate-300 divide-y divide-slate-800">
+                            <tr>
+                                <td colspan="6" class="text-center py-6 text-slate-500">กำลังโหลดข้อมูลจาก Google Sheets...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+        <footer class="bg-slate-950 border-t border-slate-800 py-4 text-center text-slate-500 text-sm mt-auto">
+            <p>ระบบผู้ดูแลระบบ กฟส.บัวลาย การไฟฟ้าส่วนภูมิภาค (PEA)</p>
+        </footer>
+    </div>
+
+    <!-- Modal 1: เพิ่มทางลัดระบบงาน (ฝั่งซ้าย) -->
+    <div id="addQuickLinkModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-xl max-w-md w-full p-6 text-white">
+            <h3 class="text-lg font-bold mb-4"><i class="fa-solid fa-bookmark text-purple-400 mr-2"></i> เพิ่มทางลัดระบบงาน</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ชื่อระบบงาน</label>
+                    <input type="text" id="quickLinkTitle" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น ระบบแจ้งเหตุขัดข้อง (OMS)">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">URL ลิงก์ (ใส่ https:// นำหน้า)</label>
+                    <input type="url" id="quickLinkUrl" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="https://example.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ไอคอนระบบงาน</label>
+                    <select id="quickLinkIcon" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm">
+                        <option value="fa-solid fa-bolt">ระบบไฟฟ้า / จ่ายไฟ</option>
+                        <option value="fa-solid fa-link">ลิงก์ระบบงานทั่วไป</option>
+                        <option value="fa-solid fa-file-signature">เอกสาร / สารบรรณ</option>
+                        <option value="fa-solid fa-chart-line">รายงาน / งบประมาณ</option>
+                        <option value="fa-solid fa-screwdriver-wrench">ซ่อมบำรุง / ปฏิบัติการ</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" onclick="closeAddQuickLinkModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm">ยกเลิก</button>
+                <button type="button" id="saveQuickLinkBtn" onclick="saveNewQuickLink()" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-500">บันทึกทางลัดระบบงาน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: เพิ่มช่องเมนู (ฝั่งขวา) -->
+    <div id="addMenuItemModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-xl max-w-md w-full p-6 text-white">
+            <h3 class="text-lg font-bold mb-4"><i class="fa-solid fa-grid-2 text-emerald-400 mr-2"></i> เพิ่มช่องเมนู</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ชื่อช่องเมนู</label>
+                    <input type="text" id="menuItemTitle" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น แบบฟอร์มเบิกพัสดุ / ตารางเวร">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">URL ลิงก์ (ใส่ https:// นำหน้า)</label>
+                    <input type="url" id="menuItemUrl" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="https://example.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ไอคอนช่องเมนู</label>
+                    <select id="menuItemIcon" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm">
+                        <option value="fa-solid fa-folder-open">แฟ้มงาน / แบบฟอร์ม</option>
+                        <option value="fa-solid fa-calendar-check">ตารางงาน / ปฏิทิน</option>
+                        <option value="fa-solid fa-table">ตารางข้อมูล / Sheets</option>
+                        <option value="fa-solid fa-bullhorn">ประกาศ / ประชาสัมพันธ์</option>
+                        <option value="fa-solid fa-link">ลิงก์เมนูทั่วไป</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" onclick="closeAddMenuItemModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm">ยกเลิก</button>
+                <button type="button" id="saveMenuItemBtn" onclick="saveNewMenuItem()" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-500">บันทึกช่องเมนู</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: เพิ่มวิดเจ็ตงาน (ตรงกลาง) -->
+    <div id="addWidgetModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-xl max-w-md w-full p-6 text-white">
+            <h3 class="text-lg font-bold mb-4"><i class="fa-solid fa-plus-circle text-purple-400 mr-2"></i> เพิ่มวิดเจ็ตติดตามงาน</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ชื่อระบบงาน / หัวข้อ</label>
+                    <input type="text" id="newWidgetTitle" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น ระบบติดตามมิเตอร์">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">สถานะเริ่มต้น</label>
+                    <select id="newWidgetStatus" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm">
+                        <option value="status-normal">ปกติ (สีฟ้า)</option>
+                        <option value="status-progress">กำลังดำเนินการ (สีเหลือง)</option>
+                        <option value="status-success">สำเร็จแล้ว (สีเขียว)</option>
+                        <option value="status-alert">แจ้งเตือนด่วน (สีแดงกะพริบ)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">รายละเอียดสังเขป</label>
+                    <input type="text" id="newWidgetDesc" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="รายละเอียดข้อมูลย่อ">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" onclick="closeAddWidgetModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm">ยกเลิก</button>
+                <button type="button" onclick="addNewWidget()" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm">เพิ่มเข้าแดชบอร์ด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: เพิ่ม Mini-Browser Widget -->
+    <div id="customLinkModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-xl max-w-md w-full p-6 text-white">
+            <h3 class="text-lg font-bold mb-4"><i class="fa-solid fa-globe text-purple-400 mr-2"></i> เพิ่ม Mini-Browser (แสดงเว็บในวิดเจ็ต)</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">ชื่อเว็บไซต์ / ระบบงาน</label>
+                    <input type="text" id="linkTitle" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="เช่น ระบบสารบรรณอิเล็กทรอนิกส์">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">URL เว็บไซต์ (ใส่ https:// นำหน้า)</label>
+                    <input type="url" id="linkUrl" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm" placeholder="https://example.com">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button type="button" onclick="closeCustomLinkModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-sm">ยกเลิก</button>
+                <button type="button" onclick="saveMiniBrowserWidget()" class="px-4 py-2 bg-purple-600 text-white rounded-lg text-sm hover:bg-purple-500">สร้าง Mini-Browser</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Script การทำงาน ================= -->
+    <script>
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxw-kasqPfIjudDlNp4n7hFmCNTpKU8bnvwxWjvxrg1Iji7BgbjW4I86kmsfsTWSe-I/exec";
+
+        // เปลี่ยนพาธหรือ URL ของโลโก้ 3D กฟส.บัวลาย ได้ที่นี่
+        const PEA_3D_LOGO_URL = "./image_d86108.jpg";
+
+        // Key สำหรับเก็บข้อมูลใน localStorage
+        const STORAGE_LAYOUT_KEY = "pea_dashboard_layout_v1";
+        const STORAGE_MINIBROWSER_KEY = "pea_minibrowser_widgets";
+        const STORAGE_QUICKLINKS_KEY = "pea_custom_quick_links_v1";
+        const STORAGE_MENUITEMS_KEY = "pea_custom_menu_items_v1";
+        const STORAGE_PANELS_KEY = "pea_panels_order_v1";
+        const STORAGE_AI_CONFIG_KEY = "pea_ai_assistant_config_v1";
+
+        let currentEmployeeId = "";
+        let currentQuickLinks = [];
+        let currentMenuItems = [];
+        let isDragLocked = false;
+        let expandedPanelId = null;
+        let gridColumnsCount = 2;
+        let sidePanelWidthValue = "256px";
+        let aiPanelWidthValue = "288px";
+        let aiChatHeightValue = "240px";
+        let isAiBodyCollapsed = false;
+        // โหมดแสดงผลทางลัด/เมนูที่เปิดอยู่: 'mark' = ทำเครื่องหมายว่าเปิดอยู่, 'hide' = ซ่อนรายการที่เปิดอยู่
+        let openedLinkDisplayMode = "mark";
+
+        let aiConfig = {
+            provider: "webhook",
+            webhookUrl: SCRIPT_URL,
+            geminiApiKey: "",
+            geminiModel: "gemini-2.5-flash"
+        };
+
+        function apply3DLogoSrc() {
+            document.querySelectorAll('.pea-3d-logo').forEach(img => {
+                if (img.getAttribute('src') !== PEA_3D_LOGO_URL) {
+                    img.src = PEA_3D_LOGO_URL;
+                }
+            });
+        }
+
+        function handleLogoFallback(imgElement) {
+            if (imgElement.dataset.fallbackApplied) return;
+            imgElement.dataset.fallbackApplied = "true";
+            const fallbackSvg = encodeURIComponent(`
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+                    <defs>
+                        <radialGradient id="bg3d" cx="40%" cy="35%" r="65%">
+                            <stop offset="0%" stop-color="#7e22ce"/>
+                            <stop offset="100%" stop-color="#2e074d"/>
+                        </radialGradient>
+                        <linearGradient id="gold3d" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#fde68a"/>
+                            <stop offset="50%" stop-color="#d97706"/>
+                            <stop offset="100%" stop-color="#fef08a"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="60" cy="60" r="58" fill="url(#bg3d)" stroke="url(#gold3d)" stroke-width="4"/>
+                    <circle cx="60" cy="56" r="32" fill="#f8fafc" stroke="url(#gold3d)" stroke-width="3"/>
+                    <path d="M64 31 L71 39 L67 48 L74 56 L62 77 L56 64 L49 57 L57 44 Z" fill="url(#gold3d)"/>
+                    <text x="60" y="102" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="bold" font-family="sans-serif">กฟส.บัวลาย</text>
+                </svg>
+            `);
+            imgElement.src = `data:image/svg+xml;utf8,${fallbackSvg}`;
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            apply3DLogoSrc();
+            restoreAiConfig();
+            initPanelResizeHandles();
+        });
+
+        function switchLoginTab(type) {
+            const empBtn = document.getElementById('tabEmpBtn');
+            const adminBtn = document.getElementById('tabAdminBtn');
+            const empForm = document.getElementById('employee-login-form');
+            const adminForm = document.getElementById('admin-login-form');
+
+            if (type === 'employee') {
+                empBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-purple-600 text-white shadow transition";
+                adminBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition";
+                empForm.classList.remove('hidden');
+                adminForm.classList.add('hidden');
+            } else {
+                adminBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-purple-600 text-white shadow transition";
+                empBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition";
+                adminForm.classList.remove('hidden');
+                empForm.classList.add('hidden');
+            }
+        }
+
+        function handleEmployeeLogin(event) {
+            event.preventDefault();
+            const empId = document.getElementById('loginEmpId').value.trim();
+            const pass = document.getElementById('loginPass').value.trim();
+            const btn = document.getElementById('empLoginBtn');
+
+            btn.innerText = "กำลังตรวจสอบข้อมูล...";
+            btn.disabled = true;
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: "login", employeeId: empId, password: pass })
+            })
+            .then(() => {
+                let checkStatus = "อนุมัติแล้ว";
+                if (checkStatus === "อนุมัติแล้ว") {
+                    currentEmployeeId = empId;
+                    alert("✅ เข้าสู่ระบบสำเร็จ ยินดีต้อนรับรหัสพนักงาน: " + empId);
+                    document.getElementById('login-section').classList.add('hidden');
+                    const dash = document.getElementById('dashboard-section');
+                    dash.classList.remove('hidden');
+                    dash.classList.add('flex');
+
+                    apply3DLogoSrc();
+                    restoreAiConfig();
+                    loadQuickLinksFromSheet();
+                    loadMenuItemsFromSheet();
+                    restoreSavedPanelsState();
+                    restoreSavedLayout();
+                    initSortable();
+                    initPanelResizeHandles();
+                    loadSavedLayoutFromSheet();
+                } else {
+                    alert("⚠️ บัญชียังไม่ได้รับอนุมัติ หรือรหัสผ่านไม่ถูกต้อง");
+                }
+            })
+            .catch(() => alert("🚨 เกิดข้อผิดพลาดในการเชื่อมต่อ"))
+            .finally(() => {
+                btn.innerText = "เข้าสู่ระบบพนักงาน";
+                btn.disabled = false;
+            });
+        }
+
+        // ================= สถานะทางลัด/เมนูที่เปิดเป็น Mini-Browser อยู่แล้ว =================
+        function getOpenedMiniBrowserUrls() {
+            const urls = new Set();
+            document.querySelectorAll('#grid-container > .custom-link-card').forEach(card => {
+                const u = (card.getAttribute('data-url') || card.querySelector('iframe')?.getAttribute('src') || '').trim();
+                if (u) urls.add(u);
+            });
+            return urls;
+        }
+
+        function setOpenedLinkDisplayMode(mode, shouldSave = true) {
+            openedLinkDisplayMode = mode === 'hide' ? 'hide' : 'mark';
+            document.body.classList.toggle('hide-opened-minibrowser-links', openedLinkDisplayMode === 'hide');
+            document.querySelectorAll('.opened-link-mode-select').forEach(sel => {
+                if (sel.value !== openedLinkDisplayMode) {
+                    sel.value = openedLinkDisplayMode;
+                }
+            });
+            syncOpenedMiniBrowserIndicators();
+            if (shouldSave) {
+                persistPanelsState();
+            }
+        }
+
+        function syncOpenedMiniBrowserIndicators() {
+            const openedUrls = getOpenedMiniBrowserUrls();
+            document.body.classList.toggle('hide-opened-minibrowser-links', openedLinkDisplayMode === 'hide');
+
+            document.querySelectorAll('#quick-links-nav .quick-link-item, #menu-items-nav .quick-link-item').forEach(item => {
+                const itemUrl = (item.getAttribute('data-url') || '').trim();
+                const isOpened = Boolean(itemUrl && openedUrls.has(itemUrl));
+                item.classList.toggle('is-opened-minibrowser', isOpened);
+
+                const badge = item.querySelector('.opened-status-badge');
+                if (badge) {
+                    badge.classList.toggle('hidden', !isOpened || openedLinkDisplayMode === 'hide');
+                }
+            });
+        }
+
+        function refreshSidebarsAfterMiniBrowserClose() {
+            if (typeof loadQuickLinksFromSheet === "function") {
+                loadQuickLinksFromSheet();
+            }
+            if (typeof loadMenuItemsFromSheet === "function") {
+                loadMenuItemsFromSheet();
+            }
+        }
+
+        // ================= ปุ่มลากย่อ/ขยายขอบแผงและ Mini-Browser โดยตรง =================
+        let resizeHandlesInitialized = false;
+        function showResizeDimensionBadge(label) {
+            const badge = document.getElementById('resize-dimension-badge');
+            if (!badge) return;
+            badge.textContent = label;
+            badge.classList.remove('hidden');
+        }
+
+        function hideResizeDimensionBadge() {
+            const badge = document.getElementById('resize-dimension-badge');
+            if (!badge) return;
+            badge.classList.add('hidden');
+        }
+
+        function setAiChatHeight(heightVal, shouldSave = true) {
+            const box = document.getElementById('ai-chat-messages');
+            let px = parseInt(heightVal, 10);
+            if (isNaN(px)) px = 240;
+            px = Math.min(680, Math.max(140, px));
+            aiChatHeightValue = `${px}px`;
+            if (box) {
+                box.style.height = aiChatHeightValue;
+            }
+            if (shouldSave) {
+                persistPanelsState();
+            }
+        }
+
+        function attachMiniBrowserResizeListener(handleEl) {
+            if (!handleEl || handleEl.dataset.resizeBound === "true") return;
+            handleEl.dataset.resizeBound = "true";
+
+            handleEl.addEventListener('pointerdown', (e) => {
+                if (isDragLocked) return;
+                const card = handleEl.closest('.custom-link-card');
+                const frameWrap = card ? card.querySelector('.minibrowser-frame-wrap') : null;
+                if (!card || !frameWrap) return;
+
+                e.preventDefault();
+                e.stopPropagation();
+
+                const startY = e.clientY;
+                const startHeight = frameWrap.getBoundingClientRect().height;
+                handleEl.classList.add('is-resizing');
+                document.body.style.cursor = 'ns-resize';
+                document.body.style.userSelect = 'none';
+                showResizeDimensionBadge(`สูงเว็บ: ${Math.round(startHeight)}px`);
+
+                const onPointerMove = (moveEvent) => {
+                    const deltaY = moveEvent.clientY - startY;
+                    const newHeight = Math.round(Math.min(720, Math.max(160, startHeight + deltaY)));
+                    const heightPx = `${newHeight}px`;
+                    frameWrap.style.height = heightPx;
+                    card.setAttribute('data-iframe-height', heightPx);
+                    showResizeDimensionBadge(`สูงเว็บ: ${heightPx}`);
+                };
+
+                const onPointerUp = () => {
+                    window.removeEventListener('pointermove', onPointerMove);
+                    window.removeEventListener('pointerup', onPointerUp);
+                    handleEl.classList.remove('is-resizing');
+                    document.body.style.cursor = '';
+                    document.body.style.userSelect = '';
+                    hideResizeDimensionBadge();
+                    persistCurrentLayout(false, false);
+                };
+
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+            });
+        }
+
+        function initPanelResizeHandles() {
+            if (!resizeHandlesInitialized) {
+                resizeHandlesInitialized = true;
+
+                // 1. ลากขอบขวาของแผงด้านข้างเพื่อย่อ/ขยายความกว้างโดยตรง
+                document.querySelectorAll('.panel-resize-handle').forEach(handle => {
+                    handle.addEventListener('pointerdown', (e) => {
+                        if (isDragLocked) return;
+                        const targetId = handle.getAttribute('data-target-panel');
+                        const panel = targetId ? document.getElementById(targetId) : handle.closest('.side-panel');
+                        if (!panel || panel.classList.contains('panel-full-expanded')) return;
+
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        const startX = e.clientX;
+                        const startWidth = panel.getBoundingClientRect().width;
+                        handle.classList.add('is-resizing');
+                        document.body.style.cursor = 'ew-resize';
+                        document.body.style.userSelect = 'none';
+                        showResizeDimensionBadge(`กว้าง: ${Math.round(startWidth)}px`);
+
+                        const onPointerMove = (moveEvent) => {
+                            const deltaX = moveEvent.clientX - startX;
+                            const maxAllowed = Math.max(320, Math.min(900, window.innerWidth - 48));
+                            const newWidth = Math.round(Math.min(maxAllowed, Math.max(220, startWidth + deltaX)));
+                            const widthPx = `${newWidth}px`;
+
+                            panel.style.width = widthPx;
+                            panel.style.maxWidth = "100%";
+
+                            if (targetId === 'panel-ai-assistant') {
+                                aiPanelWidthValue = widthPx;
+                                syncSelectOptionIfCustom('aiWidthSelect', widthPx);
+                            } else {
+                                sidePanelWidthValue = widthPx;
+                                document.querySelectorAll('.side-panel').forEach(sp => {
+                                    if (sp.id !== 'panel-ai-assistant' && !sp.classList.contains('panel-full-expanded')) {
+                                        sp.style.width = widthPx;
+                                    }
+                                });
+                                syncSelectOptionIfCustom('panelWidthSelect', widthPx);
+                            }
+                            showResizeDimensionBadge(`กว้าง: ${widthPx}`);
+                        };
+
+                        const onPointerUp = () => {
+                            window.removeEventListener('pointermove', onPointerMove);
+                            window.removeEventListener('pointerup', onPointerUp);
+                            handle.classList.remove('is-resizing');
+                            document.body.style.cursor = '';
+                            document.body.style.userSelect = '';
+                            hideResizeDimensionBadge();
+                            persistPanelsState();
+                        };
+
+                        window.addEventListener('pointermove', onPointerMove);
+                        window.addEventListener('pointerup', onPointerUp);
+                    });
+                });
+
+                // 2. ลากขอบล่างของกล่องข้อความแชท AI เพื่อย่อ/ขยายความสูงโดยตรง
+                const chatHandle = document.getElementById('ai-chat-resize-handle');
+                const chatBox = document.getElementById('ai-chat-messages');
+                if (chatHandle && chatBox) {
+                    chatHandle.addEventListener('pointerdown', (e) => {
+                        if (isDragLocked) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        const startY = e.clientY;
+                        const startHeight = chatBox.getBoundingClientRect().height;
+                        chatHandle.classList.add('is-resizing');
+                        document.body.style.cursor = 'ns-resize';
+                        document.body.style.userSelect = 'none';
+                        showResizeDimensionBadge(`สูงแชท: ${Math.round(startHeight)}px`);
+
+                        const onPointerMove = (moveEvent) => {
+                            const deltaY = moveEvent.clientY - startY;
+                            const newHeight = Math.round(Math.min(680, Math.max(140, startHeight + deltaY)));
+                            aiChatHeightValue = `${newHeight}px`;
+                            chatBox.style.height = aiChatHeightValue;
+                            showResizeDimensionBadge(`สูงแชท: ${aiChatHeightValue}`);
+                        };
+
+                        const onPointerUp = () => {
+                            window.removeEventListener('pointermove', onPointerMove);
+                            window.removeEventListener('pointerup', onPointerUp);
+                            chatHandle.classList.remove('is-resizing');
+                            document.body.style.cursor = '';
+                            document.body.style.userSelect = '';
+                            hideResizeDimensionBadge();
+                            persistPanelsState();
+                        };
+
+                        window.addEventListener('pointermove', onPointerMove);
+                        window.addEventListener('pointerup', onPointerUp);
+                    });
+                }
+            }
+
+            // 3. ผูกตัวลากความสูงให้การ์ด Mini-Browser ทั้งหมดที่มีอยู่
+            document.querySelectorAll('.minibrowser-resize-handle').forEach(attachMiniBrowserResizeListener);
+        }
+
+        function toggleMiniBrowserSpan(id) {
+            const card = document.querySelector(`.custom-link-card[data-id="${id}"]`);
+            if (!card) return;
+            const currentSpan = parseInt(card.getAttribute('data-col-span') || '1', 10) === 2 ? 2 : 1;
+            const nextSpan = currentSpan === 2 ? 1 : 2;
+            applyMiniBrowserSpan(card, nextSpan);
+            persistCurrentLayout(false, false);
+        }
+
+        function applyMiniBrowserSpan(card, spanCount) {
+            if (!card) return;
+            const normalized = parseInt(spanCount, 10) === 2 ? 2 : 1;
+            card.setAttribute('data-col-span', String(normalized));
+            card.classList.toggle('span-two-cols', normalized === 2);
+
+            const spanBtn = card.querySelector('.minibrowser-span-btn');
+            if (spanBtn) {
+                spanBtn.innerHTML = normalized === 2
+                    ? `<i class="fa-solid fa-table-columns"></i>`
+                    : `<i class="fa-solid fa-up-right-and-down-left-from-center"></i>`;
+                spanBtn.title = normalized === 2
+                    ? "ย่อกลับเป็น 1 คอลัมน์"
+                    : "ขยายการ์ดให้กว้างเต็ม 2 คอลัมน์";
+            }
+        }
+
+        function syncSelectOptionIfCustom(selectId, valueStr) {
+            const sel = document.getElementById(selectId);
+            if (!sel) return;
+            let customOpt = sel.querySelector('option[data-custom-width="true"]');
+            const hasPreset = Array.from(sel.options).some(opt => !opt.dataset.customWidth && opt.value === valueStr);
+            if (hasPreset) {
+                if (customOpt) customOpt.remove();
+                sel.value = valueStr;
+                return;
+            }
+            if (!customOpt) {
+                customOpt = document.createElement('option');
+                customOpt.dataset.customWidth = "true";
+                sel.appendChild(customOpt);
+            }
+            customOpt.value = valueStr;
+            customOpt.textContent = `กำหนดเอง (${valueStr})`;
+            sel.value = valueStr;
+        }
+
+        // ================= แผงผู้ช่วยส่วนตัว AI =================
+        function updateAiProviderUi() {
+            const prov = document.getElementById('aiProviderSelect')?.value || 'webhook';
+            const webhookBox = document.getElementById('ai-webhook-config');
+            const geminiBox = document.getElementById('ai-gemini-config');
+            const badge = document.getElementById('aiProviderBadge');
+
+            if (webhookBox) webhookBox.classList.toggle('hidden', prov !== 'webhook');
+            if (geminiBox) geminiBox.classList.toggle('hidden', prov !== 'gemini');
+            if (badge) {
+                badge.textContent = prov === 'gemini'
+                    ? `โหมด: Gemini API (${aiConfig.geminiModel || 'gemini-2.5-flash'})`
+                    : "โหมด: Webhook / Apps Script";
+            }
+        }
+
+        function restoreAiConfig() {
+            try {
+                const raw = localStorage.getItem(STORAGE_AI_CONFIG_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    aiConfig = { ...aiConfig, ...parsed };
+                }
+            } catch (e) {}
+
+            const provSel = document.getElementById('aiProviderSelect');
+            const hookInput = document.getElementById('aiWebhookUrlInput');
+            const keyInput = document.getElementById('geminiApiKeyInput');
+            const modelInput = document.getElementById('geminiModelInput');
+
+            if (provSel) provSel.value = aiConfig.provider || 'webhook';
+            if (hookInput) hookInput.value = aiConfig.webhookUrl || SCRIPT_URL;
+            if (keyInput) keyInput.value = aiConfig.geminiApiKey || '';
+            if (modelInput) modelInput.value = aiConfig.geminiModel || 'gemini-2.5-flash';
+            updateAiProviderUi();
+        }
+
+        function saveAiConfig() {
+            const prov = document.getElementById('aiProviderSelect')?.value || 'webhook';
+            const hookUrl = (document.getElementById('aiWebhookUrlInput')?.value || '').trim() || SCRIPT_URL;
+            const apiKey = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
+            const model = (document.getElementById('geminiModelInput')?.value || '').trim() || 'gemini-2.5-flash';
+
+            aiConfig = {
+                provider: prov,
+                webhookUrl: hookUrl,
+                geminiApiKey: apiKey,
+                geminiModel: model
+            };
+            localStorage.setItem(STORAGE_AI_CONFIG_KEY, JSON.stringify(aiConfig));
+            updateAiProviderUi();
+            persistPanelsState();
+            appendAiBubble(
+                prov === 'gemini'
+                    ? `บันทึกการตั้งค่า Gemini API (โมเดล ${model}) เรียบร้อยครับ`
+                    : `บันทึกการตั้งค่า Webhook / Apps Script เรียบร้อยครับ`,
+                'ai'
+            );
+            toggleAiSettings(false);
+        }
+
+        function toggleAiSettings(forceState = null) {
+            const panel = document.getElementById('ai-settings-panel');
+            if (!panel) return;
+            const shouldShow = typeof forceState === 'boolean' ? forceState : panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !shouldShow);
+        }
+
+        function applyAiBodyCollapse(collapsed) {
+            isAiBodyCollapsed = Boolean(collapsed);
+            const bodyEl = document.getElementById('ai-assistant-body');
+            const btn = document.getElementById('aiCollapseBtn');
+            if (bodyEl) bodyEl.classList.toggle('hidden', isAiBodyCollapsed);
+            if (btn) {
+                btn.innerHTML = isAiBodyCollapsed
+                    ? `<i class="fa-solid fa-chevron-down text-xs"></i>`
+                    : `<i class="fa-solid fa-chevron-up text-xs"></i>`;
+            }
+        }
+
+        function toggleAiBodyCollapse() {
+            applyAiBodyCollapse(!isAiBodyCollapsed);
+            persistPanelsState();
+        }
+
+        function setAiPanelWidth(widthVal, shouldSave = true) {
+            let chosen = "288px";
+            if (widthVal === "100%") {
+                chosen = "100%";
+            } else {
+                const parsed = parseInt(widthVal, 10);
+                if (!isNaN(parsed)) {
+                    chosen = `${Math.min(900, Math.max(220, parsed))}px`;
+                }
+            }
+            aiPanelWidthValue = chosen;
+
+            const panel = document.getElementById('panel-ai-assistant');
+            if (panel && !panel.classList.contains('panel-full-expanded')) {
+                panel.style.width = chosen;
+                panel.style.maxWidth = "100%";
+            }
+
+            syncSelectOptionIfCustom('aiWidthSelect', chosen);
+
+            if (shouldSave) persistPanelsState();
+        }
+
+        function appendAiBubble(text, sender = 'ai') {
+            const box = document.getElementById('ai-chat-messages');
+            if (!box) return;
+            const bubble = document.createElement('div');
+            if (sender === 'user') {
+                bubble.className = "p-2 rounded-lg bg-purple-900/50 border border-purple-700/40 text-purple-100 leading-relaxed ml-4";
+            } else {
+                bubble.className = "p-2 rounded-lg bg-sky-950/50 border border-sky-800/40 text-sky-100 leading-relaxed mr-2 whitespace-pre-line";
+            }
+            bubble.textContent = text;
+            box.appendChild(bubble);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function clearAiChat() {
+            const box = document.getElementById('ai-chat-messages');
+            if (!box) return;
+            box.innerHTML = `<div class="p-2 rounded-lg bg-sky-950/50 border border-sky-800/40 text-sky-100 leading-relaxed">ล้างประวัติสนทนาแล้วครับ มีอะไรให้ผู้ช่วยส่วนตัว AI ช่วยต่อไหมครับ?</div>`;
+        }
+
+        function sendQuickAiPrompt(promptText) {
+            if (isAiBodyCollapsed) applyAiBodyCollapse(false);
+            const input = document.getElementById('aiChatInput');
+            if (input) input.value = promptText;
+            const form = document.getElementById('ai-chat-form');
+            if (form && typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                processAiPrompt(promptText);
+            }
+        }
+
+        function generateLocalAiReply(promptText, persona) {
+            const lower = promptText.toLowerCase();
+            if (lower.includes('สรุป') || lower.includes('u-cube') || lower.includes('scss')) {
+                return "สรุปภาพรวมงาน กฟส.บัวลาย:\n• U-Cube: ความก้าวหน้า 88.5% (ปกติ)\n• SCSS: กำลังดำเนินการ 42/44 เคส\n• แจ้งเตือนด่วน: ไฟดับฉุกเฉิน 2 จุด และงบรออนุมัติ 3 รายการ";
+            }
+            if (lower.includes('แจ้งเตือน') || lower.includes('ไฟดับ') || persona === 'draft') {
+                return `ร่างข้อความ (โหมด: ${persona}):\n[แจ้งเตือน กฟส.บัวลาย] ขณะนี้พบเหตุขัดข้อง/ไฟดับในพื้นที่ปฏิบัติการ เจ้าหน้าที่กำลังเร่งดำเนินการแก้ไขและติดตามความคืบหน้าอย่างต่อเนื่องครับ`;
+            }
+            return `รับทราบคำขอ "${promptText}" (${persona}) แล้วครับ สามารถตั้งค่า Gemini API Key หรือ Webhook URL ได้ที่ปุ่มเฟืองบนแผง AI เพื่อให้เชื่อมต่อระบบจริงครับ`;
+        }
+
+        async function callGeminiDirect(promptText, persona) {
+            if (!aiConfig.geminiApiKey) {
+                throw new Error("MISSING_GEMINI_KEY");
+            }
+            const modelName = encodeURIComponent(aiConfig.geminiModel || "gemini-2.5-flash");
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(aiConfig.geminiApiKey)}`;
+            const systemHint = persona === 'summary'
+                ? "คุณเป็นผู้ช่วยสรุปงานและแจ้งเตือนของ กฟส.บัวลาย ตอบกระชับ ชัดเจน เป็นภาษาไทย"
+                : persona === 'draft'
+                    ? "คุณเป็นผู้ช่วยร่างหนังสือราชการ รายงาน และข้อความแจ้งเตือนของ กฟส.บัวลาย ตอบเป็นภาษาไทย"
+                    : "คุณเป็นผู้ช่วยส่วนตัว AI ของพนักงาน กฟส.บัวลาย ตอบสุภาพ ชัดเจน เป็นภาษาไทย";
+
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: systemHint }] },
+                    contents: [{ role: "user", parts: [{ text: promptText }] }]
+                })
+            });
+
+            if (!res.ok) {
+                throw new Error("GEMINI_HTTP_" + res.status);
+            }
+            const data = await res.json();
+            const replyText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+            return replyText || "ไม่ได้รับข้อความตอบกลับจาก Gemini API ครับ";
+        }
+
+        function processAiPrompt(promptText) {
+            const trimmed = String(promptText || '').trim();
+            if (!trimmed) return;
+
+            const persona = document.getElementById('aiPersonaSelect')?.value || 'general';
+            const sendBtn = document.getElementById('aiSendBtn');
+            appendAiBubble(trimmed, 'user');
+            if (sendBtn) sendBtn.disabled = true;
+
+            if (aiConfig.provider === 'gemini') {
+                callGeminiDirect(trimmed, persona)
+                    .then(reply => appendAiBubble(reply, 'ai'))
+                    .catch(err => {
+                        if (err && err.message === "MISSING_GEMINI_KEY") {
+                            appendAiBubble("ยังไม่ได้กรอก Gemini API Key ครับ กรุณากดปุ่มเฟืองด้านบนเพื่อใส่ API Key\n\n" + generateLocalAiReply(trimmed, persona), 'ai');
+                        } else {
+                            appendAiBubble("เชื่อมต่อ Gemini API ไม่สำเร็จชั่วคราว จึงแสดงคำตอบเบื้องต้นแทนครับ:\n" + generateLocalAiReply(trimmed, persona), 'ai');
+                        }
+                    })
+                    .finally(() => {
+                        if (sendBtn) sendBtn.disabled = false;
+                    });
+                return;
+            }
+
+            const targetUrl = (aiConfig.webhookUrl || '').trim() || SCRIPT_URL;
+            fetch(targetUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: "aiAssistant",
+                    prompt: trimmed,
+                    persona: persona,
+                    employeeId: currentEmployeeId || "default"
+                })
+            })
+            .then(res => res.text())
+            .then(raw => {
+                try {
+                    const data = JSON.parse(raw);
+                    if (data && (data.reply || data.answer || data.message)) {
+                        appendAiBubble(data.reply || data.answer || data.message, 'ai');
+                        return;
+                    }
+                } catch (e) {}
+                appendAiBubble(generateLocalAiReply(trimmed, persona), 'ai');
+            })
+            .catch(() => {
+                appendAiBubble(generateLocalAiReply(trimmed, persona), 'ai');
+            })
+            .finally(() => {
+                if (sendBtn) sendBtn.disabled = false;
+            });
+        }
+
+        function handleAiChatSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById('aiChatInput');
+            if (!input) return;
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+            processAiPrompt(text);
+        }
+
+        // ปรับจำนวนคอลัมน์ของตารางกริด (#grid-container)
+        function setGridColumns(cols, shouldSave = true) {
+            const parsed = Math.min(4, Math.max(1, parseInt(cols, 10) || 2));
+            gridColumnsCount = parsed;
+
+            const grid = document.getElementById('grid-container');
+            if (grid) {
+                grid.style.gridTemplateColumns = `repeat(${parsed}, minmax(0, 1fr))`;
+            }
+
+            const select = document.getElementById('gridColumnsSelect');
+            if (select && String(select.value) !== String(parsed)) {
+                select.value = String(parsed);
+            }
+
+            if (shouldSave) {
+                persistPanelsState();
+            }
+        }
+
+        // ปรับความกว้างของแผงด้านข้าง (#panel-quick-links, #panel-menu-items, #panel-ai-assistant)
+        function setSidePanelWidth(widthVal, shouldSave = true) {
+            const parsed = parseInt(widthVal, 10);
+            const chosen = !isNaN(parsed) ? `${Math.min(900, Math.max(220, parsed))}px` : "256px";
+            sidePanelWidthValue = chosen;
+
+            document.querySelectorAll('.side-panel').forEach(panel => {
+                if (!panel.classList.contains('panel-full-expanded')) {
+                    if (panel.getAttribute('data-panel-id') === 'panel-ai-assistant') {
+                        panel.style.width = aiPanelWidthValue;
+                    } else {
+                        panel.style.width = chosen;
+                    }
+                    panel.style.maxWidth = "100%";
+                }
+            });
+
+            syncSelectOptionIfCustom('panelWidthSelect', chosen);
+
+            if (shouldSave) {
+                persistPanelsState();
+            }
+        }
+
+        // ล็อก / ปลดล็อกการลากทั้งหมด
+        function applyDragLockState(locked) {
+            isDragLocked = Boolean(locked);
+            document.body.classList.toggle('drag-locked', isDragLocked);
+
+            [panelsSortable, gridSortable, quickLinksSortable, menuItemsSortable].forEach(inst => {
+                if (inst && typeof inst.option === 'function') {
+                    inst.option('disabled', isDragLocked);
+                }
+            });
+
+            const btn = document.getElementById('lockDragBtn');
+            if (btn) {
+                if (isDragLocked) {
+                    btn.className = "bg-amber-950/90 hover:bg-amber-900 text-amber-300 border border-amber-600/60 font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition";
+                    btn.innerHTML = `<i class="fa-solid fa-lock mr-1 text-amber-400"></i> ล็อกการลากอยู่`;
+                } else {
+                    btn.className = "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg shadow text-xs sm:text-sm transition";
+                    btn.innerHTML = `<i class="fa-solid fa-lock-open mr-1 text-emerald-400"></i> ปลดล็อกลาก`;
+                }
+            }
+        }
+
+        function toggleDragLock() {
+            applyDragLockState(!isDragLocked);
+            persistPanelsState();
+        }
+
+        // ขยาย/ย่อแผงชั่วคราวให้เต็มความกว้างพื้นที่ทำงาน และเพิ่มคอลัมน์กริดเป็น 3 เมื่อขยายโซนหลัก
+        function toggleExpandPanel(panelId) {
+            const wrapper = document.getElementById('dashboard-panels-wrapper');
+            const grid = document.getElementById('grid-container');
+            if (!wrapper) return;
+
+            if (expandedPanelId === panelId) {
+                expandedPanelId = null;
+                wrapper.querySelectorAll(':scope > .dashboard-panel').forEach(p => {
+                    p.classList.remove('hidden');
+                    p.classList.remove('panel-full-expanded');
+                    if (p.classList.contains('side-panel')) {
+                        p.style.width = p.getAttribute('data-panel-id') === 'panel-ai-assistant'
+                            ? aiPanelWidthValue
+                            : sidePanelWidthValue;
+                    }
+                    const btn = document.getElementById(`expand-btn-${p.getAttribute('data-panel-id')}`);
+                    if (btn) {
+                        btn.innerHTML = p.getAttribute('data-panel-id') === 'panel-grid-main'
+                            ? `<i class="fa-solid fa-expand mr-1"></i> ขยายโซน`
+                            : `<i class="fa-solid fa-expand text-xs"></i>`;
+                    }
+                });
+                if (grid) {
+                    grid.style.gridTemplateColumns = `repeat(${gridColumnsCount}, minmax(0, 1fr))`;
+                }
+                restoreSavedPanelsState();
+                return;
+            }
+
+            expandedPanelId = panelId;
+            wrapper.querySelectorAll(':scope > .dashboard-panel').forEach(p => {
+                const pid = p.getAttribute('data-panel-id');
+                const isTarget = pid === panelId;
+                p.classList.toggle('hidden', !isTarget);
+                p.classList.toggle('panel-full-expanded', isTarget);
+                if (p.classList.contains('side-panel')) {
+                    const fallbackW = pid === 'panel-ai-assistant' ? aiPanelWidthValue : sidePanelWidthValue;
+                    p.style.width = isTarget ? "100%" : fallbackW;
+                }
+                const btn = document.getElementById(`expand-btn-${pid}`);
+                if (btn) {
+                    btn.innerHTML = isTarget
+                        ? (pid === 'panel-grid-main' ? `<i class="fa-solid fa-compress mr-1"></i> ย่อโซน` : `<i class="fa-solid fa-compress text-xs"></i>`)
+                        : `<i class="fa-solid fa-expand text-xs"></i>`;
+                }
+            });
+
+            if (panelId === 'panel-grid-main' && grid) {
+                const expandedCols = Math.max(3, gridColumnsCount);
+                grid.style.gridTemplateColumns = `repeat(${expandedCols}, minmax(0, 1fr))`;
+            }
+        }
+
+        // จัดการลำดับ สถานะซ่อน/แสดง คอลัมน์กริด และความกว้างแผงต่าง ๆ
+        function collectPanelsState() {
+            const wrapper = document.getElementById('dashboard-panels-wrapper');
+            if (!wrapper) {
+                return {
+                    order: [],
+                    hidden: [],
+                    locked: isDragLocked,
+                    gridColumns: gridColumnsCount,
+                    sidePanelWidth: sidePanelWidthValue,
+                    aiPanelWidth: aiPanelWidthValue,
+                    aiChatHeight: aiChatHeightValue,
+                    aiCollapsed: isAiBodyCollapsed,
+                    openedLinkMode: openedLinkDisplayMode
+                };
+            }
+            const panels = Array.from(wrapper.querySelectorAll(':scope > .dashboard-panel'));
+            const order = panels.map(p => p.getAttribute('data-panel-id')).filter(Boolean);
+            const hidden = panels.filter(p => p.classList.contains('hidden')).map(p => p.getAttribute('data-panel-id'));
+            return {
+                order,
+                hidden,
+                locked: isDragLocked,
+                gridColumns: gridColumnsCount,
+                sidePanelWidth: sidePanelWidthValue,
+                aiPanelWidth: aiPanelWidthValue,
+                aiChatHeight: aiChatHeightValue,
+                aiCollapsed: isAiBodyCollapsed,
+                openedLinkMode: openedLinkDisplayMode
+            };
+        }
+
+        function persistPanelsState() {
+            const state = collectPanelsState();
+            localStorage.setItem(STORAGE_PANELS_KEY, JSON.stringify(state));
+            updateHiddenPanelsBar(state.hidden);
+        }
+
+        function updateHiddenPanelsBar(hiddenIds) {
+            const bar = document.getElementById('hidden-panels-bar');
+            const btnQuick = document.getElementById('restore-quick-links-btn');
+            const btnMenu = document.getElementById('restore-menu-items-btn');
+            const btnAi = document.getElementById('restore-ai-assistant-btn');
+            if (!bar) return;
+
+            const hasQuickHidden = hiddenIds.includes('panel-quick-links');
+            const hasMenuHidden = hiddenIds.includes('panel-menu-items');
+            const hasAiHidden = hiddenIds.includes('panel-ai-assistant');
+
+            if (btnQuick) btnQuick.classList.toggle('hidden', !hasQuickHidden);
+            if (btnMenu) btnMenu.classList.toggle('hidden', !hasMenuHidden);
+            if (btnAi) btnAi.classList.toggle('hidden', !hasAiHidden);
+            bar.classList.toggle('hidden', !(hasQuickHidden || hasMenuHidden || hasAiHidden));
+        }
+
+        function togglePanelVisibility(panelId) {
+            if (expandedPanelId && expandedPanelId !== panelId) {
+                toggleExpandPanel(expandedPanelId);
+            }
+            const panel = document.getElementById(panelId);
+            if (!panel) return;
+            panel.classList.toggle('hidden');
+            persistPanelsState();
+        }
+
+        function applyPanelsState(state) {
+            const wrapper = document.getElementById('dashboard-panels-wrapper');
+            if (!wrapper || !state) return;
+
+            if (Array.isArray(state.order) && state.order.length > 0) {
+                state.order.forEach(panelId => {
+                    const el = wrapper.querySelector(`:scope > [data-panel-id="${panelId}"]`);
+                    if (el) wrapper.appendChild(el);
+                });
+            }
+
+            if (typeof state.locked === 'boolean') {
+                applyDragLockState(state.locked);
+            }
+
+            if (state.aiPanelWidth) {
+                setAiPanelWidth(state.aiPanelWidth, false);
+            } else {
+                setAiPanelWidth(aiPanelWidthValue, false);
+            }
+
+            if (state.aiChatHeight) {
+                setAiChatHeight(state.aiChatHeight, false);
+            } else {
+                setAiChatHeight(aiChatHeightValue, false);
+            }
+
+            if (typeof state.aiCollapsed === 'boolean') {
+                applyAiBodyCollapse(state.aiCollapsed);
+            }
+
+            if (state.sidePanelWidth) {
+                setSidePanelWidth(state.sidePanelWidth, false);
+            } else {
+                setSidePanelWidth(sidePanelWidthValue, false);
+            }
+
+            if (state.gridColumns) {
+                setGridColumns(state.gridColumns, false);
+            } else {
+                setGridColumns(gridColumnsCount, false);
+            }
+
+            if (state.openedLinkMode) {
+                setOpenedLinkDisplayMode(state.openedLinkMode, false);
+            } else {
+                setOpenedLinkDisplayMode(openedLinkDisplayMode, false);
+            }
+
+            const hiddenList = Array.isArray(state.hidden) ? state.hidden : [];
+            wrapper.querySelectorAll(':scope > .dashboard-panel').forEach(el => {
+                const id = el.getAttribute('data-panel-id');
+                if (id === 'panel-quick-links' || id === 'panel-menu-items' || id === 'panel-ai-assistant') {
+                    el.classList.toggle('hidden', hiddenList.includes(id));
+                }
+            });
+            updateHiddenPanelsBar(hiddenList);
+        }
+
+        function restoreSavedPanelsState() {
+            setAiPanelWidth(aiPanelWidthValue, false);
+            setAiChatHeight(aiChatHeightValue, false);
+            setSidePanelWidth(sidePanelWidthValue, false);
+            setGridColumns(gridColumnsCount, false);
+            setOpenedLinkDisplayMode(openedLinkDisplayMode, false);
+            try {
+                const raw = localStorage.getItem(STORAGE_PANELS_KEY);
+                if (!raw) return;
+                applyPanelsState(JSON.parse(raw));
+            } catch (e) {}
+        }
+
+        // รีเฟรชข้อมูล / รีโหลด Iframe ใน Mini-Browser
+        function refreshWidget(btn) {
+            const card = btn.closest('.widget-card');
+            const iframe = card.querySelector('iframe');
+            const icon = btn.querySelector('i');
+
+            icon.classList.add('fa-spin');
+            setTimeout(() => {
+                icon.classList.remove('fa-spin');
+                if (iframe) {
+                    iframe.src = iframe.src;
+                }
+                alert("🔄 รีเฟรชวิดเจ็ตสำเร็จ!");
+            }, 600);
+        }
+
+        // พับเก็บ/กางเนื้อหาการ์ด (ไม่ลบทิ้ง)
+        function toggleCollapse(btn) {
+            const card = btn.closest('.widget-card');
+            if (!card) return;
+            const content = card.querySelector('.widget-content');
+            if (!content) return;
+            const icon = btn.querySelector('i');
+
+            const willExpand = content.classList.contains('hidden');
+            content.classList.toggle('hidden', !willExpand);
+            card.classList.toggle('is-collapsed', !willExpand);
+
+            if (icon) {
+                icon.className = willExpand ? "fa-solid fa-chevron-up" : "fa-solid fa-chevron-down";
+            }
+        }
+
+        // ================= ส่วนที่ 1: ทางลัดระบบงาน =================
+        function loadQuickLinksFromSheet() {
+            const navContainer = document.getElementById('quick-links-nav');
+            navContainer.innerHTML = `<p class="text-xs text-slate-500 p-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังโหลดทางลัด...</p>`;
+
+            const customSaved = getSavedListByKey(STORAGE_QUICKLINKS_KEY);
+
+            fetch(SCRIPT_URL + "?action=getLinks")
+                .then(response => response.json())
+                .then(links => {
+                    const baseLinks = (!links || links.length === 0) ? getFallbackQuickLinks() : links;
+                    currentQuickLinks = mergeUniqueLinks(baseLinks, customSaved);
+                    renderSidebarList('quick-links-nav', currentQuickLinks, 'purple', 'removeCustomQuickLink');
+                })
+                .catch(() => {
+                    currentQuickLinks = mergeUniqueLinks(getFallbackQuickLinks(), customSaved);
+                    renderSidebarList('quick-links-nav', currentQuickLinks, 'purple', 'removeCustomQuickLink');
+                });
+        }
+
+        function getFallbackQuickLinks() {
+            return [
+                { title: "เว็บไซต์ กฟภ. (PEA)", url: "https://www.pea.co.th", icon: "fa-solid fa-bolt" },
+                { title: "ระบบสารบรรณ (e-Doc)", url: "https://edoc.pea.co.th", icon: "fa-solid fa-file-signature" }
+            ];
+        }
+
+        function openAddQuickLinkModal() {
+            document.getElementById('addQuickLinkModal').classList.remove('hidden');
+        }
+
+        function closeAddQuickLinkModal() {
+            document.getElementById('addQuickLinkModal').classList.add('hidden');
+        }
+
+        function saveNewQuickLink() {
+            const title = document.getElementById('quickLinkTitle').value.trim();
+            const url = document.getElementById('quickLinkUrl').value.trim();
+            const icon = document.getElementById('quickLinkIcon').value || "fa-solid fa-bolt";
+            const saveBtn = document.getElementById('saveQuickLinkBtn');
+
+            if (!title || !url) {
+                alert("⚠️ กรุณากรอกชื่อระบบงานและ URL ให้ครบถ้วน");
+                return;
+            }
+            try { new URL(url); } catch (e) {
+                alert("❌ URL ไม่ถูกต้อง กรุณาใส่ https:// นำหน้า");
+                return;
+            }
+
+            const newLink = { title, url, icon, isCustom: true };
+            const customLinks = getSavedListByKey(STORAGE_QUICKLINKS_KEY);
+            customLinks.push(newLink);
+            localStorage.setItem(STORAGE_QUICKLINKS_KEY, JSON.stringify(customLinks));
+
+            currentQuickLinks.push(newLink);
+            renderSidebarList('quick-links-nav', currentQuickLinks, 'purple', 'removeCustomQuickLink');
+
+            if (saveBtn) {
+                saveBtn.innerText = "กำลังบันทึก...";
+                saveBtn.disabled = true;
+            }
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: "addQuickLink",
+                    title,
+                    url,
+                    icon,
+                    employeeId: currentEmployeeId || "default",
+                    createdAt: new Date().toISOString()
+                })
+            })
+            .then(() => alert("✨ เพิ่มทางลัดระบบงานและบันทึกลง Google Sheets เรียบร้อยแล้ว!"))
+            .catch(() => alert("⚠️ เพิ่มทางลัดในเครื่องแล้ว แต่ส่งไปยัง Google Sheets ไม่สำเร็จ"))
+            .finally(() => {
+                if (saveBtn) {
+                    saveBtn.innerText = "บันทึกทางลัดระบบงาน";
+                    saveBtn.disabled = false;
+                }
+                document.getElementById('quickLinkTitle').value = '';
+                document.getElementById('quickLinkUrl').value = '';
+                closeAddQuickLinkModal();
+            });
+        }
+
+        function removeCustomQuickLink(index) {
+            const target = currentQuickLinks[index];
+            if (!target) return;
+            if (!confirm(`ต้องการลบทางลัดระบบงาน "${target.title}" ใช่หรือไม่?`)) return;
+
+            const updatedCustom = getSavedListByKey(STORAGE_QUICKLINKS_KEY).filter(
+                item => !(item.title === target.title && item.url === target.url)
+            );
+            localStorage.setItem(STORAGE_QUICKLINKS_KEY, JSON.stringify(updatedCustom));
+
+            currentQuickLinks.splice(index, 1);
+            renderSidebarList('quick-links-nav', currentQuickLinks, 'purple', 'removeCustomQuickLink');
+        }
+
+        // ================= ส่วนที่ 2: ช่องเมนู =================
+        function loadMenuItemsFromSheet() {
+            const navContainer = document.getElementById('menu-items-nav');
+            navContainer.innerHTML = `<p class="text-xs text-slate-500 p-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังโหลดช่องเมนู...</p>`;
+
+            const customSaved = getSavedListByKey(STORAGE_MENUITEMS_KEY);
+
+            fetch(SCRIPT_URL + "?action=getMenuItems")
+                .then(response => response.json())
+                .then(items => {
+                    const baseMenus = (!items || items.length === 0) ? getFallbackMenuItems() : items;
+                    currentMenuItems = mergeUniqueLinks(baseMenus, customSaved);
+                    renderSidebarList('menu-items-nav', currentMenuItems, 'emerald', 'removeCustomMenuItem');
+                })
+                .catch(() => {
+                    currentMenuItems = mergeUniqueLinks(getFallbackMenuItems(), customSaved);
+                    renderSidebarList('menu-items-nav', currentMenuItems, 'emerald', 'removeCustomMenuItem');
+                });
+        }
+
+        function getFallbackMenuItems() {
+            return [
+                { title: "ค้นหาข้อมูล (Wikipedia)", url: "https://th.wikipedia.org", icon: "fa-solid fa-book" }
+            ];
+        }
+
+        function openAddMenuItemModal() {
+            document.getElementById('addMenuItemModal').classList.remove('hidden');
+        }
+
+        function closeAddMenuItemModal() {
+            document.getElementById('addMenuItemModal').classList.add('hidden');
+        }
+
+        function saveNewMenuItem() {
+            const title = document.getElementById('menuItemTitle').value.trim();
+            const url = document.getElementById('menuItemUrl').value.trim();
+            const icon = document.getElementById('menuItemIcon').value || "fa-solid fa-folder-open";
+            const saveBtn = document.getElementById('saveMenuItemBtn');
+
+            if (!title || !url) {
+                alert("⚠️ กรุณากรอกชื่อช่องเมนูและ URL ให้ครบถ้วน");
+                return;
+            }
+            try { new URL(url); } catch (e) {
+                alert("❌ URL ไม่ถูกต้อง กรุณาใส่ https:// นำหน้า");
+                return;
+            }
+
+            const newMenu = { title, url, icon, isCustom: true };
+            const customMenus = getSavedListByKey(STORAGE_MENUITEMS_KEY);
+            customMenus.push(newMenu);
+            localStorage.setItem(STORAGE_MENUITEMS_KEY, JSON.stringify(customMenus));
+
+            currentMenuItems.push(newMenu);
+            renderSidebarList('menu-items-nav', currentMenuItems, 'emerald', 'removeCustomMenuItem');
+
+            if (saveBtn) {
+                saveBtn.innerText = "กำลังบันทึก...";
+                saveBtn.disabled = true;
+            }
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: "addMenuItem",
+                    title,
+                    url,
+                    icon,
+                    employeeId: currentEmployeeId || "default",
+                    createdAt: new Date().toISOString()
+                })
+            })
+            .then(() => alert("✨ เพิ่มช่องเมนูและบันทึกลง Google Sheets เรียบร้อยแล้ว!"))
+            .catch(() => alert("⚠️ เพิ่มช่องเมนูในเครื่องแล้ว แต่ส่งไปยัง Google Sheets ไม่สำเร็จ"))
+            .finally(() => {
+                if (saveBtn) {
+                    saveBtn.innerText = "บันทึกช่องเมนู";
+                    saveBtn.disabled = false;
+                }
+                document.getElementById('menuItemTitle').value = '';
+                document.getElementById('menuItemUrl').value = '';
+                closeAddMenuItemModal();
+            });
+        }
+
+        function removeCustomMenuItem(index) {
+            const target = currentMenuItems[index];
+            if (!target) return;
+            if (!confirm(`ต้องการลบช่องเมนู "${target.title}" ใช่หรือไม่?`)) return;
+
+            const updatedCustom = getSavedListByKey(STORAGE_MENUITEMS_KEY).filter(
+                item => !(item.title === target.title && item.url === target.url)
+            );
+            localStorage.setItem(STORAGE_MENUITEMS_KEY, JSON.stringify(updatedCustom));
+
+            currentMenuItems.splice(index, 1);
+            renderSidebarList('menu-items-nav', currentMenuItems, 'emerald', 'removeCustomMenuItem');
+        }
+
+        // ฟังก์ชันช่วยจัดการรายการทางลัดและช่องเมนู
+        function getSavedListByKey(storageKey) {
+            try {
+                const raw = localStorage.getItem(storageKey);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function mergeUniqueLinks(baseLinks, customLinks) {
+            const combined = [...baseLinks];
+            customLinks.forEach(cLink => {
+                const exists = combined.some(b => b.title === cLink.title && b.url === cLink.url);
+                if (!exists) combined.push(cLink);
+            });
+            return combined;
+        }
+
+        function syncSidebarOrderFromDom(containerId, storageKey) {
+            const nav = document.getElementById(containerId);
+            if (!nav) return;
+            const list = Array.from(nav.querySelectorAll('.quick-link-item')).map(el => ({
+                title: el.getAttribute('data-title') || '',
+                url: el.getAttribute('data-url') || '',
+                icon: el.getAttribute('data-icon') || 'fa-solid fa-link',
+                isCustom: el.getAttribute('data-custom') === 'true'
+            })).filter(item => item.title && item.url);
+
+            if (containerId === 'quick-links-nav') {
+                currentQuickLinks = list;
+            } else if (containerId === 'menu-items-nav') {
+                currentMenuItems = list;
+            }
+            localStorage.setItem(storageKey, JSON.stringify(list.filter(i => i.isCustom)));
+        }
+
+        function renderSidebarList(containerId, items, themeColor, deleteFnName) {
+            const navContainer = document.getElementById(containerId);
+            navContainer.innerHTML = "";
+
+            const modeBar = document.createElement('div');
+            modeBar.className = "flex items-center justify-between text-[11px] text-slate-400 px-1 pb-1";
+            modeBar.innerHTML = `
+                <span>เมื่อเปิด Mini-Browser:</span>
+                <select onchange="setOpenedLinkDisplayMode(this.value)" class="opened-link-mode-select bg-slate-900 border border-slate-700 text-slate-200 rounded px-1.5 py-0.5 text-[11px]">
+                    <option value="mark" ${openedLinkDisplayMode === 'mark' ? 'selected' : ''}>ทำเครื่องหมาย</option>
+                    <option value="hide" ${openedLinkDisplayMode === 'hide' ? 'selected' : ''}>ซ่อนรายการ</option>
+                </select>
+            `;
+            navContainer.appendChild(modeBar);
+
+            if (!items || items.length === 0) {
+                const emptyMsg = document.createElement('p');
+                emptyMsg.className = "text-xs text-slate-500 p-2 text-center";
+                emptyMsg.textContent = 'ยังไม่มีรายการ กด "+ เพิ่ม" ด้านบน';
+                navContainer.appendChild(emptyMsg);
+                syncOpenedMiniBrowserIndicators();
+                return;
+            }
+
+            const hoverBorderClass = themeColor === 'emerald' ? 'hover:border-emerald-500/50' : 'hover:border-purple-500/50';
+            const iconTextClass = themeColor === 'emerald' ? 'text-emerald-400' : 'text-purple-400';
+            const linkHoverClass = themeColor === 'emerald' ? 'hover:text-emerald-400' : 'hover:text-purple-400';
+
+            items.forEach((link, idx) => {
+                const item = document.createElement('div');
+                item.className = `quick-link-item group flex items-center justify-between p-2 rounded-lg bg-slate-900/70 border border-slate-800 ${hoverBorderClass} text-slate-300 hover:bg-slate-800/80 transition text-sm cursor-grab active:cursor-grabbing`;
+                item.setAttribute('data-title', link.title);
+                item.setAttribute('data-url', link.url);
+                item.setAttribute('data-icon', link.icon || 'fa-solid fa-link');
+                item.setAttribute('data-custom', link.isCustom ? 'true' : 'false');
+
+                const deleteBtnHtml = link.isCustom
+                    ? `<button type="button" onclick="${deleteFnName}(${idx})" class="text-slate-500 hover:text-red-400 p-1 rounded transition" title="ลบรายการนี้"><i class="fa-solid fa-trash-can text-xs"></i></button>`
+                    : '';
+
+                item.innerHTML = `
+                    <a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer" class="flex items-center space-x-2 truncate flex-grow pr-2 ${linkHoverClass}" title="คลิกเพื่อเปิดแท็บใหม่ หรือลากไปวางในตาราง">
+                        <i class="fa-solid fa-grip-vertical text-slate-600 group-hover:text-slate-300 text-xs"></i>
+                        <i class="${escapeAttribute(link.icon || 'fa-solid fa-link')} ${iconTextClass} w-4 text-center"></i>
+                        <span class="truncate">${escapeHtml(link.title)}</span>
+                        <span class="opened-status-badge hidden flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/50">เปิดอยู่</span>
+                    </a>
+                    <div class="flex items-center space-x-1 flex-shrink-0">
+                        <button type="button" onclick="createMiniBrowserFromData('${String(link.title).replace(/'/g, "\\'")}', '${String(link.url).replace(/'/g, "\\'")}')" class="text-slate-500 hover:text-indigo-400 p-1 rounded transition" title="ส่งไปเปิดใน Mini-Browser ทันที">
+                            <i class="fa-solid fa-window-restore text-xs"></i>
+                        </button>
+                        ${deleteBtnHtml}
+                    </div>
+                `;
+                navContainer.appendChild(item);
+            });
+
+            syncOpenedMiniBrowserIndicators();
+        }
+
+        function handleAdminLogin(event) {
+            event.preventDefault();
+            const pass = document.getElementById('adminPass').value;
+            if (pass === "Feb*022564") {
+                alert("🔐 เข้าสู่ระบบผู้ดูแลระบบ (Admin) สำเร็จ");
+                document.getElementById('login-section').classList.add('hidden');
+                const adminDash = document.getElementById('admin-dashboard-section');
+                adminDash.classList.remove('hidden');
+                adminDash.classList.add('flex');
+                apply3DLogoSrc();
+                loadPendingUsers();
+            } else {
+                alert("❌ รหัสผ่านแอดมินไม่ถูกต้อง!");
+            }
+        }
+
+        function handleRegister(event) {
+            event.preventDefault();
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.innerText = "กำลังบันทึก...";
+            submitBtn.disabled = true;
+
+            const formData = {
+                action: "register",
+                employeeId: document.getElementById('regEmpId').value,
+                fullname: document.getElementById('regName').value,
+                email: document.getElementById('regEmail').value,
+                phone: document.getElementById('regPhone').value,
+                department: document.getElementById('regDept').value,
+                role: "พนักงานทั่วไป",
+                password: document.getElementById('regPass').value
+            };
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            })
+            .then(() => {
+                alert("📝 ลงทะเบียนสำเร็จ! กรุณารอแอดมินยืนยันตัวตนก่อนเข้าใช้งาน");
+                document.getElementById('register-form').reset();
+                closeRegisterModal();
+            })
+            .catch(() => alert("เกิดข้อผิดพลาดในการบันทึกข้อมูล"))
+            .finally(() => {
+                submitBtn.innerText = "ส่งคำขอลงทะเบียน";
+                submitBtn.disabled = false;
+            });
+        }
+
+        function forgotPassword() {
+            let empId = prompt("🔑 กรุณากรอกรหัสพนักงานของคุณเพื่อขอรีเซ็ตรหัสผ่าน:");
+            if (empId) alert("📤 ส่งคำขอรีเซ็ตรหัสผ่านไปยังผู้ดูแลระบบเรียบร้อยแล้ว");
+        }
+
+        function loadPendingUsers() {
+            const tableBody = document.getElementById('userTableBody');
+            tableBody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i> กำลังโหลดข้อมูล...</td></tr>`;
+
+            fetch(SCRIPT_URL)
+                .then(response => response.json())
+                .then(data => {
+                    tableBody.innerHTML = "";
+                    if (!data || data.length === 0) {
+                        tableBody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500">ไม่มีรายชื่อที่รออนุมัติในขณะนี้</td></tr>`;
+                        return;
+                    }
+
+                    data.forEach(user => {
+                        const tr = document.createElement('tr');
+                        tr.className = "hover:bg-slate-800/50 transition";
+                        tr.innerHTML = `
+                            <td class="p-3 font-semibold text-purple-400">${user.employeeId}</td>
+                            <td class="p-3">${user.fullname}</td>
+                            <td class="p-3 text-slate-400 text-xs">${user.email}</td>
+                            <td class="p-3">${user.phone}</td>
+                            <td class="p-3"><span class="bg-blue-950 text-blue-300 border border-blue-800 px-2 py-1 rounded text-xs">${user.department}</span></td>
+                            <td class="p-3 text-center">
+                                <button type="button" onclick="approveUser(${user.rowId}, this)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow transition">
+                                    <i class="fa-solid fa-check mr-1"></i> อนุมัติสิทธิ์
+                                </button>
+                            </td>
+                        `;
+                        tableBody.appendChild(tr);
+                    });
+                })
+                .catch(() => tableBody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-red-400">ไม่สามารถเชื่อมต่อข้อมูลได้</td></tr>`);
+        }
+
+        function approveUser(rowId, btnElement) {
+            if (!confirm("คุณต้องการอนุมัติสิทธิ์ให้พนักงานท่านนี้ใช่หรือไม่?")) return;
+            btnElement.innerText = "กำลังอนุมัติ...";
+            btnElement.disabled = true;
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: "approve", rowId: rowId })
+            })
+            .then(() => {
+                alert("✨ อนุมัติสิทธิ์เรียบร้อยแล้ว!");
+                loadPendingUsers();
+            })
+            .catch(() => {
+                alert("เกิดข้อผิดพลาด");
+                btnElement.innerText = "อนุมัติสิทธิ์";
+                btnElement.disabled = false;
+            });
+        }
+
+        function openCustomLinkModal() { document.getElementById('customLinkModal').classList.remove('hidden'); }
+        function closeCustomLinkModal() { document.getElementById('customLinkModal').classList.add('hidden'); }
+
+        function getStatusMeta(statusClass) {
+            switch (statusClass) {
+                case 'status-progress':
+                    return { icon: 'fa-headset', color: 'text-amber-400', badgeColor: 'text-amber-300' };
+                case 'status-success':
+                    return { icon: 'fa-circle-check', color: 'text-emerald-400', badgeColor: 'text-emerald-300' };
+                case 'status-alert':
+                    return { icon: 'fa-triangle-exclamation', color: 'text-red-400', badgeColor: 'text-red-300' };
+                case 'status-normal':
+                default:
+                    return { icon: 'fa-chart-pie', color: 'text-sky-400', badgeColor: 'text-sky-300' };
+            }
+        }
+
+        function buildStandardWidgetElement(widget) {
+            const statusClass = widget.statusClass || 'status-normal';
+            const meta = getStatusMeta(statusClass);
+            const iconClass = widget.icon || meta.icon;
+            const iconColor = widget.iconColor || meta.color;
+            const badgeColor = widget.badgeColor || meta.badgeColor;
+
+            const card = document.createElement('div');
+            card.className = `widget-card ${statusClass} rounded-xl p-5 cursor-grab active:cursor-grabbing relative`;
+            card.setAttribute('data-id', widget.id);
+            card.setAttribute('data-type', 'standard');
+            card.setAttribute('data-title', widget.title);
+            card.setAttribute('data-desc', widget.desc || 'ระบบงานเพิ่มเติม');
+            card.setAttribute('data-status', statusClass);
+            card.setAttribute('data-data-text', widget.dataText || 'สถานะ: อัปเดตล่าสุด');
+            card.setAttribute('data-icon', iconClass);
+            card.setAttribute('data-icon-color', iconColor);
+            card.setAttribute('data-badge-color', badgeColor);
+
+            card.innerHTML = `
+                <div class="absolute top-3.5 right-3.5 flex items-center space-x-2">
+                    <button type="button" onclick="refreshWidget(this)" class="text-slate-400 hover:text-sky-400 text-xs" title="รีเฟรช"><i class="fa-solid fa-rotate"></i></button>
+                    <button type="button" onclick="toggleCollapse(this)" class="text-slate-400 hover:text-purple-400 text-xs" title="พับ/กางเนื้อหา (ไม่ลบทิ้ง)"><i class="fa-solid fa-chevron-up"></i></button>
+                    <button type="button" onclick="removeWidget(this)" class="text-slate-400 hover:text-red-400 text-xs" title="ลบทิ้ง"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+                <h3 class="font-bold text-white text-sm mb-2 pr-20"><i class="fa-solid ${iconClass} mr-2 ${iconColor}"></i> ${escapeHtml(widget.title)}</h3>
+                <div class="widget-content space-y-3">
+                    <p class="text-xs text-slate-400 widget-desc">${escapeHtml(widget.desc || 'ระบบงานเพิ่มเติม')}</p>
+                    <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-lg text-center ${badgeColor} font-bold text-base widget-data">${escapeHtml(widget.dataText || 'สถานะ: อัปเดตล่าสุด')}</div>
+                </div>
+            `;
+            return card;
+        }
+
+        function buildMiniBrowserCardElement(widget) {
+            const colSpan = parseInt(widget.colSpan || 1, 10) === 2 ? 2 : 1;
+            const frameHeightPx = Math.min(720, Math.max(160, parseInt(widget.iframeHeight || '256', 10) || 256));
+            const frameHeightStr = `${frameHeightPx}px`;
+
+            const card = document.createElement('div');
+            card.className = `widget-card custom-link-card status-normal rounded-xl p-5 cursor-grab active:cursor-grabbing relative flex flex-col justify-between ${colSpan === 2 ? 'span-two-cols' : ''}`;
+            card.setAttribute('data-id', widget.id);
+            card.setAttribute('data-type', 'minibrowser');
+            card.setAttribute('data-title', widget.title);
+            card.setAttribute('data-url', widget.url);
+            card.setAttribute('data-favicon', widget.favicon);
+            card.setAttribute('data-col-span', String(colSpan));
+            card.setAttribute('data-iframe-height', frameHeightStr);
+
+            card.innerHTML = `
+                <div class="absolute top-3.5 right-3.5 flex items-center space-x-2 z-10 bg-slate-900/85 px-2.5 py-1 rounded-lg border border-slate-700/60">
+                    <button type="button" onclick="toggleMiniBrowserSpan('${widget.id}')" class="minibrowser-span-btn text-slate-300 hover:text-amber-300 text-xs" title="${colSpan === 2 ? 'ย่อกลับเป็น 1 คอลัมน์' : 'ขยายการ์ดให้กว้างเต็ม 2 คอลัมน์'}">
+                        <i class="fa-solid ${colSpan === 2 ? 'fa-table-columns' : 'fa-up-right-and-down-left-from-center'}"></i>
+                    </button>
+                    <button type="button" onclick="refreshWidget(this)" class="text-slate-300 hover:text-sky-400 text-xs" title="รีเฟรชหน้าเว็บ">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                    <button type="button" onclick="toggleCollapse(this)" class="minibrowser-collapse-btn text-slate-300 hover:text-purple-300 text-xs" title="พับเก็บ/ย่อหน้าต่างเว็บ (ไม่ลบทิ้ง)">
+                        <i class="fa-solid fa-chevron-up"></i>
+                    </button>
+                    <span class="h-3.5 w-[1px] bg-slate-700"></span>
+                    <button type="button" onclick="removeCustomLink('${widget.id}')" class="minibrowser-delete-btn text-slate-400 hover:text-red-400 text-xs" title="ลบทิ้งการ์ด Mini-Browser นี้">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-3 mb-3 pr-32">
+                        <img src="${widget.favicon}" alt="icon" class="w-5 h-5 rounded" onerror="this.src='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/svgs/solid/globe.svg'">
+                        <h3 class="font-bold text-white text-sm truncate">${escapeHtml(widget.title)}</h3>
+                    </div>
+                    <div class="widget-content space-y-2">
+                        <div class="minibrowser-frame-wrap w-full bg-slate-950 rounded-lg overflow-hidden border border-slate-700 relative" style="height: ${frameHeightStr};">
+                            <iframe src="${escapeAttribute(widget.url)}" class="w-full h-full border-0 pointer-events-auto" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+                        </div>
+                        <div class="minibrowser-resize-handle" title="ลากขึ้น-ลงเพื่อปรับความสูงหน้าต่างเว็บ (iframe)"></div>
+                        <div class="flex justify-between items-center text-xs text-slate-400 pt-1">
+                            <span class="truncate max-w-[180px]">${escapeHtml(widget.url)}</span>
+                            <a href="${escapeAttribute(widget.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 hover:underline font-semibold flex items-center">
+                                <i class="fa-solid fa-external-link-alt mr-1"></i> เปิดเต็มจอ
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const handleEl = card.querySelector('.minibrowser-resize-handle');
+            attachMiniBrowserResizeListener(handleEl);
+            return card;
+        }
+
+        function escapeHtml(text) {
+            return String(text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function escapeAttribute(url) {
+            return String(url || '').replace(/"/g, '&quot;');
+        }
+
+        // ฟังก์ชันกลางสำหรับสร้างและบันทึก Mini-Browser Widget
+        function createMiniBrowserFromData(title, url, insertIndex = null, shouldPersist = true, extraProps = {}) {
+            let domain = "";
+            try {
+                const parsedUrl = new URL(url);
+                domain = parsedUrl.origin;
+            } catch (e) {
+                alert("❌ URL ไม่ถูกต้อง (" + url + ")");
+                return;
+            }
+
+            const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+            const newWidgetObj = {
+                id: 'minibrowser_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                title,
+                url,
+                favicon: faviconUrl,
+                colSpan: extraProps.colSpan || 1,
+                iframeHeight: extraProps.iframeHeight || '256px'
+            };
+
+            const card = buildMiniBrowserCardElement(newWidgetObj);
+            const gridContainer = document.getElementById('grid-container');
+
+            if (insertIndex !== null && gridContainer.children[insertIndex]) {
+                gridContainer.insertBefore(card, gridContainer.children[insertIndex]);
+            } else {
+                gridContainer.appendChild(card);
+            }
+
+            syncOpenedMiniBrowserIndicators();
+
+            if (shouldPersist) {
+                persistCurrentLayout(false, false);
+            }
+        }
+
+        function saveMiniBrowserWidget() {
+            const title = document.getElementById('linkTitle').value.trim();
+            const url = document.getElementById('linkUrl').value.trim();
+
+            if (!title || !url) {
+                alert("⚠️ กรุณากรอกชื่อเว็บไซต์และ URL ให้ครบถ้วน");
+                return;
+            }
+
+            createMiniBrowserFromData(title, url, null, true);
+            document.getElementById('linkTitle').value = '';
+            document.getElementById('linkUrl').value = '';
+            closeCustomLinkModal();
+            alert("✨ สร้างและบันทึก Mini-Browser Widget สำเร็จ!");
+        }
+
+        function removeCustomLink(id) {
+            if (!confirm("คุณต้องการลบทิ้งการ์ด Mini-Browser นี้ใช่หรือไม่?")) return;
+            const target = document.querySelector(`.widget-card[data-id="${id}"]`);
+            if (target) target.remove();
+            persistCurrentLayout(false, false);
+            refreshSidebarsAfterMiniBrowserClose();
+        }
+
+        function removeWidget(button) {
+            const card = button.closest('.widget-card');
+            if (!card) return;
+            const isMiniBrowser = card.classList.contains('custom-link-card') || card.getAttribute('data-type') === 'minibrowser';
+            card.remove();
+            persistCurrentLayout(false, false);
+            if (isMiniBrowser) {
+                refreshSidebarsAfterMiniBrowserClose();
+            } else {
+                syncOpenedMiniBrowserIndicators();
+            }
+        }
+
+        // อ่านข้อมูลการ์ดทั้งหมดใน Grid ปัจจุบัน
+        function collectCurrentGridState() {
+            const cards = Array.from(document.querySelectorAll('#grid-container > .widget-card'));
+            const layoutItems = [];
+            const miniBrowsers = [];
+
+            cards.forEach((card, idx) => {
+                const type = card.getAttribute('data-type') || (card.classList.contains('custom-link-card') ? 'minibrowser' : 'standard');
+                const id = card.getAttribute('data-id') || `widget_${idx}_${Date.now()}`;
+                card.setAttribute('data-id', id);
+
+                if (type === 'minibrowser') {
+                    const title = card.getAttribute('data-title') || card.querySelector('h3')?.innerText.trim() || 'Mini-Browser';
+                    const url = card.getAttribute('data-url') || card.querySelector('iframe')?.getAttribute('src') || '';
+                    const favicon = card.getAttribute('data-favicon') || card.querySelector('img')?.getAttribute('src') || '';
+                    const colSpan = parseInt(card.getAttribute('data-col-span') || (card.classList.contains('span-two-cols') ? '2' : '1'), 10) === 2 ? 2 : 1;
+                    const frameWrap = card.querySelector('.minibrowser-frame-wrap');
+                    const iframeHeight = card.getAttribute('data-iframe-height') || (frameWrap && frameWrap.style.height) || '256px';
+
+                    const mbObj = { id, title, url, favicon, colSpan, iframeHeight };
+                    miniBrowsers.push(mbObj);
+                    layoutItems.push({ type: 'minibrowser', ...mbObj });
+                } else {
+                    const titleEl = card.querySelector('h3');
+                    const descEl = card.querySelector('.widget-desc');
+                    const dataEl = card.querySelector('.widget-data');
+                    const iconEl = titleEl ? titleEl.querySelector('i') : null;
+
+                    const statusClass = ['status-normal', 'status-progress', 'status-success', 'status-alert']
+                        .find(cls => card.classList.contains(cls)) || card.getAttribute('data-status') || 'status-normal';
+                    const meta = getStatusMeta(statusClass);
+
+                    const title = card.getAttribute('data-title') || (titleEl ? titleEl.textContent.trim() : 'วิดเจ็ต');
+                    const desc = descEl ? descEl.textContent.trim() : (card.getAttribute('data-desc') || '');
+                    const dataText = dataEl ? dataEl.textContent.trim() : (card.getAttribute('data-data-text') || '');
+                    const icon = card.getAttribute('data-icon') || meta.icon;
+                    const iconColor = card.getAttribute('data-icon-color') || meta.color;
+                    const badgeColor = card.getAttribute('data-badge-color') || meta.badgeColor;
+
+                    if (iconEl && !card.getAttribute('data-icon')) {
+                        const faClass = Array.from(iconEl.classList).find(c => c.startsWith('fa-') && c !== 'fa-solid' && c !== 'mr-2');
+                        if (faClass) card.setAttribute('data-icon', faClass.replace(/^fa-/, ''));
+                    }
+
+                    layoutItems.push({
+                        type: 'standard',
+                        id,
+                        title,
+                        desc,
+                        statusClass,
+                        dataText,
+                        icon,
+                        iconColor,
+                        badgeColor
+                    });
+                }
+            });
+
+            return { layoutItems, miniBrowsers };
+        }
+
+        // บันทึกลง localStorage และส่งต่อไปยัง Google Sheets (Google Apps Script)
+        function persistCurrentLayout(showAlert = false, syncToSheet = true) {
+            const { layoutItems, miniBrowsers } = collectCurrentGridState();
+            const panelsState = collectPanelsState();
+            localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(layoutItems));
+            localStorage.setItem(STORAGE_MINIBROWSER_KEY, JSON.stringify(miniBrowsers));
+            localStorage.setItem(STORAGE_PANELS_KEY, JSON.stringify(panelsState));
+
+            if (!syncToSheet) return;
+
+            const saveBtn = document.getElementById('saveLayoutBtn');
+            const originalHtml = saveBtn ? saveBtn.innerHTML : '';
+            if (showAlert && saveBtn) {
+                saveBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังบันทึก...`;
+                saveBtn.disabled = true;
+            }
+
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: "saveLayout",
+                    employeeId: currentEmployeeId || "default",
+                    layoutItems: layoutItems,
+                    panelsState: panelsState,
+                    updatedAt: new Date().toISOString()
+                })
+            })
+            .then(() => {
+                if (showAlert) {
+                    alert("💾 บันทึกลำดับกล่องและวิดเจ็ตลงเครื่องและส่งข้อมูลไปยัง Google Sheets เรียบร้อยแล้ว!");
+                }
+            })
+            .catch(() => {
+                if (showAlert) {
+                    alert("⚠️ บันทึกลงเครื่องแล้ว แต่ส่งข้อมูลไปยัง Google Sheets ไม่สำเร็จ");
+                }
+            })
+            .finally(() => {
+                if (showAlert && saveBtn) {
+                    saveBtn.innerHTML = originalHtml;
+                    saveBtn.disabled = false;
+                }
+            });
+        }
+
+        function saveLayout() {
+            persistCurrentLayout(true, true);
+        }
+
+        // โหลด Layout และลำดับกล่องที่เคยบันทึกลง Google Sheets (หากมี)
+        function loadSavedLayoutFromSheet() {
+            const queryEmp = currentEmployeeId ? `&employeeId=${encodeURIComponent(currentEmployeeId)}` : "";
+            fetch(`${SCRIPT_URL}?action=getLayout${queryEmp}`)
+                .then(response => response.json())
+                .then(result => {
+                    if (result && result.panelsState) {
+                        applyPanelsState(result.panelsState);
+                        localStorage.setItem(STORAGE_PANELS_KEY, JSON.stringify(result.panelsState));
+                    }
+
+                    const items = Array.isArray(result) ? result : (result && Array.isArray(result.layoutItems) ? result.layoutItems : null);
+                    if (!items || items.length === 0) return;
+
+                    renderLayoutItemsToGrid(items);
+                    localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(items));
+                    const miniBrowsers = items.filter(i => i.type === 'minibrowser');
+                    localStorage.setItem(STORAGE_MINIBROWSER_KEY, JSON.stringify(miniBrowsers));
+                })
+                .catch(() => {});
+        }
+
+        function renderLayoutItemsToGrid(layoutItems) {
+            const gridContainer = document.getElementById('grid-container');
+            gridContainer.innerHTML = "";
+
+            layoutItems.forEach(item => {
+                if (item.type === 'minibrowser') {
+                    gridContainer.appendChild(buildMiniBrowserCardElement(item));
+                } else {
+                    gridContainer.appendChild(buildStandardWidgetElement(item));
+                }
+            });
+            initPanelResizeHandles();
+            syncOpenedMiniBrowserIndicators();
+        }
+
+        function restoreSavedLayout() {
+            const rawLayout = localStorage.getItem(STORAGE_LAYOUT_KEY);
+            if (!rawLayout) return;
+
+            try {
+                const layoutItems = JSON.parse(rawLayout);
+                if (!Array.isArray(layoutItems) || layoutItems.length === 0) return;
+                renderLayoutItemsToGrid(layoutItems);
+            } catch (e) {
+                console.warn("ไม่สามารถกู้คืน Layout จาก localStorage ได้:", e);
+            }
+        }
+
+        function resetLayout() {
+            if (!confirm("ต้องการรีเซ็ตตำแหน่งกล่อง การ์ด และสถานะการซ่อนแผงกลับเป็นค่าเริ่มต้นใช่หรือไม่?")) return;
+            localStorage.removeItem(STORAGE_LAYOUT_KEY);
+            localStorage.removeItem(STORAGE_MINIBROWSER_KEY);
+            localStorage.removeItem(STORAGE_PANELS_KEY);
+            localStorage.removeItem(STORAGE_AI_CONFIG_KEY);
+            alert("🔄 รีเซ็ตหน้าจอเรียบร้อยแล้ว");
+            location.reload();
+        }
+
+        function handleLogout() { location.reload(); }
+        function openRegisterModal() { document.getElementById('registerModal').classList.remove('hidden'); }
+        function closeRegisterModal() { document.getElementById('registerModal').classList.add('hidden'); }
+        function openAddWidgetModal() { document.getElementById('addWidgetModal').classList.remove('hidden'); }
+        function closeAddWidgetModal() { document.getElementById('addWidgetModal').classList.add('hidden'); }
+
+        let panelsSortable, gridSortable, quickLinksSortable, menuItemsSortable;
+        function initSortable() {
+            const panelsWrapper = document.getElementById('dashboard-panels-wrapper');
+            const gridContainer = document.getElementById('grid-container');
+            const quickLinksNav = document.getElementById('quick-links-nav');
+            const menuItemsNav = document.getElementById('menu-items-nav');
+
+            if (!panelsSortable && panelsWrapper) {
+                panelsSortable = Sortable.create(panelsWrapper, {
+                    handle: '.panel-drag-handle',
+                    draggable: '.dashboard-panel',
+                    disabled: isDragLocked,
+                    animation: 180,
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onEnd: function () {
+                        persistPanelsState();
+                    }
+                });
+            }
+
+            const sharedGroupConfig = {
+                name: 'pea-shared',
+                pull: true,
+                put: true
+            };
+
+            if (!quickLinksSortable && quickLinksNav) {
+                quickLinksSortable = Sortable.create(quickLinksNav, {
+                    group: sharedGroupConfig,
+                    disabled: isDragLocked,
+                    animation: 150,
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onSort: function () {
+                        syncSidebarOrderFromDom('quick-links-nav', STORAGE_QUICKLINKS_KEY);
+                    }
+                });
+            }
+
+            if (!menuItemsSortable && menuItemsNav) {
+                menuItemsSortable = Sortable.create(menuItemsNav, {
+                    group: sharedGroupConfig,
+                    disabled: isDragLocked,
+                    animation: 150,
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onSort: function () {
+                        syncSidebarOrderFromDom('menu-items-nav', STORAGE_MENUITEMS_KEY);
+                    }
+                });
+            }
+
+            if (!gridSortable && gridContainer) {
+                gridSortable = Sortable.create(gridContainer, {
+                    group: sharedGroupConfig,
+                    disabled: isDragLocked,
+                    animation: 150,
+                    ghostClass: 'sortable-ghost',
+                    chosenClass: 'sortable-chosen',
+                    onEnd: function () {
+                        persistCurrentLayout(false, false);
+                    },
+                    onAdd: function (evt) {
+                        const draggedItem = evt.item;
+                        const dropIndex = evt.newIndex;
+
+                        if (draggedItem && draggedItem.classList.contains('quick-link-item')) {
+                            const title = draggedItem.getAttribute('data-title');
+                            const url = draggedItem.getAttribute('data-url');
+                            draggedItem.remove();
+                            syncSidebarOrderFromDom('quick-links-nav', STORAGE_QUICKLINKS_KEY);
+                            syncSidebarOrderFromDom('menu-items-nav', STORAGE_MENUITEMS_KEY);
+
+                            if (title && url) {
+                                createMiniBrowserFromData(title, url, dropIndex, true);
+                            }
+                            return;
+                        }
+
+                        persistCurrentLayout(false, false);
+                    }
+                });
+            }
+        }
+
+        function addNewWidget() {
+            const title = document.getElementById('newWidgetTitle').value.trim();
+            const statusClass = document.getElementById('newWidgetStatus').value;
+            const desc = document.getElementById('newWidgetDesc').value.trim();
+            if (!title) { alert('กรุณากรอกชื่อระบบงาน'); return; }
+
+            const meta = getStatusMeta(statusClass);
+            const newWidget = {
+                id: 'custom_' + Date.now(),
+                title,
+                statusClass,
+                desc: desc || 'ระบบงานเพิ่มเติม',
+                dataText: 'สถานะ: อัปเดตล่าสุด',
+                icon: meta.icon,
+                iconColor: meta.color,
+                badgeColor: meta.badgeColor
+            };
+
+            const gridContainer = document.getElementById('grid-container');
+            gridContainer.appendChild(buildStandardWidgetElement(newWidget));
+            persistCurrentLayout(false, false);
+
+            document.getElementById('newWidgetTitle').value = '';
+            document.getElementById('newWidgetDesc').value = '';
+            closeAddWidgetModal();
+        }
+    </script>
+</body>
+</html>
